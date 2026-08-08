@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Run
+Comment=Windows-like Run dialog for KDE Plasma 6
+Exec=synapse-run
+Icon=system-run
+Categories=Utility;System;
+Terminal=false
+StartupNotify=false

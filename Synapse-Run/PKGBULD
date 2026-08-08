@@ -1,0 +1,21 @@
+# Maintainer: GisRocket <https://github.com/GisRocket>
+pkgname=synapse-run
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="A fast, Windows-like Run dialog for KDE Plasma built with PyQt6"
+arch=('any')
+url="https://github.com/GisRocket/Synapse-Linux"
+license=('MIT')
+depends=('python' 'python-pyqt6' 'qt6-base' 'dolphin' 'konsole')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/heads/main.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "Synapse-Linux-main/Synapse-Run"
+    
+    install -Dm755 synapse_run.py "$pkgdir/usr/bin/synapse-run"
+    
+    if [ -f synapse-run.desktop ]; then
+        install -Dm644 synapse-run.desktop "$pkgdir/usr/share/applications/synapse-run.desktop"
+    fi
+}
