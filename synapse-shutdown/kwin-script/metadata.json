@@ -1,0 +1,13 @@
+{
+  "KPlugin": {
+    "Id": "synapse-shutdown",
+    "Name": "Synapse Shutdown",
+    "Description": "Use Alt+F4 on the desktop to open Synapse Shutdown",
+    "Version": "1.0.0",
+    "License": "GPL-3.0-or-later",
+    "Category": "Window Management"
+  },
+  "X-Plasma-API": "javascript",
+  "X-Plasma-MainScript": "code/main.js",
+  "KPackageStructure": "KWin/Script"
+}

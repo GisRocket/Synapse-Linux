@@ -1,0 +1,133 @@
+
+# ============================================================
+7zip
+amd-ucode
+arch-install-scripts
+ark
+base
+base-devel
+# Base & Linux Kernel
+bluedevil
+breeze
+breeze-gtk
+btop
+btrfs-assistant
+btrfs-progs
+calamares
+# Calamares Installer & Dependencies
+chafa
+chntpw
+chwd
+ckbcomp
+clamav
+clamtk
+compsize
+ddrescue
+dolphin
+dosfstools
+efibootmgr
+elisa
+f2fs-tools
+fastfetch
+firefox
+fsarchiver
+gparted
+grub
+grub-btrfs
+gwenview
+# Hardware Detection & GPU Drivers
+# Hardware & System Info
+haruna
+hdparm
+htop
+intel-ucode
+iperf3
+kate
+kcalc
+kde-cli-tools
+kdeconnect
+kde-gtk-config
+kdenetwork-filesharing
+# KDE Plasma 6 Desktop Environment & Media Players
+kdialog
+kfind
+kirigami
+klassy
+konsole
+kpmcore
+kscreen
+ksshaskpass
+kvantum
+kwallet
+kwallet-pam
+libreoffice-fresh
+linux-cachyos
+linux-cachyos-headers
+linux-firmware
+lm_sensors
+lsscsi
+memtester
+mesa-utils
+# Microcode
+mpv
+mtools
+# Multimedia & Audio
+# Network & System Diagnostics
+nmap
+ntfs-3g
+nvidia-dkms
+nvidia-settings
+nvidia-utils
+nvme-cli
+# Office Suite
+papirus-icon-theme
+partclone
+# Partitioning & Disk Management
+paru
+pavucontrol
+pciutils
+pipewire
+pipewire-alsa
+pipewire-jack
+pipewire-pulse
+plasma-desktop
+plasma-nm
+plasma-pa
+plasma-systemmonitor
+plymouth
+# Plymouth Boot Theme
+powerdevil
+print-manager
+python-pyqt6
+qt6-base
+qt6ct
+qt6-virtualkeyboard
+qt6-wayland
+rclone
+# RE (Recovery Environment) XFCE
+# RESCUE & REPAIR TOOLKIT (Windows PE Style Live Utilities)
+rsync
+sddm
+sddm-kcm
+smartmontools
+spectacle
+system-config-printer
+testdisk
+# Themes & Styling
+usbutils
+vlc
+vulkan-icd-loader
+vulkan-intel
+vulkan-mesa-layers
+vulkan-radeon
+vulkan-swrast
+# Windows & System Repair Tools
+wireguard-tools
+wireplumber
+xdotool
+xfce4
+xfce4-goodies
+xfsprogs
+yay
+zfs-dkms
+zfs-utils

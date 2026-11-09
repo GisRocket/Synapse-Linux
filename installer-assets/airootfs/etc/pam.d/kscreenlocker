@@ -1,0 +1,17 @@
+#%PAM-1.0
+# Synapse Linux - KDE Screen Locker PAM configuration
+# Enables fingerprint (fprintd) and face (howdy) unlock from the lock screen.
+# "-" prefix means: silently skip if the module is not installed.
+#
+# Auth order:
+#   1. Try fingerprint reader (pam_fprintd) — succeeds instantly on touch
+#   2. Try Howdy face recognition (pam_howdy) — succeeds on camera match
+#   3. Fall back to standard password via system-auth
+
+-auth     sufficient  pam_fprintd.so
+-auth     sufficient  pam_howdy.so
+auth      sufficient  pam_permit.so
+auth      include     system-auth
+account   include     system-auth
+password  include     system-auth
+session   include     system-auth

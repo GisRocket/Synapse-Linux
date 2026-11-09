@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install Synapse Linux
+GenericName=System Installer
+Keywords=calamares;system;installer;
+TryExec=/usr/local/bin/synapse-installer
+Exec=/usr/local/bin/synapse-installer
+Comment=Calamares system installer
+Icon=calamares
+Terminal=false
+StartupNotify=true
+Categories=Qt;System;

@@ -1,0 +1,419 @@
+# =============================================================================
+# Synapse Linux — Software Selection (Calamares netinstall module)
+# =============================================================================
+# Структура:
+#   critical: true  → Задължителни (показани като disabled checkboxes, винаги
+#                     инсталирани, не могат да се премахнат)
+#   critical: false → Препоръчителни / По избор (потребителят избира)
+# =============================================================================
+---
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🔒 ЗАДЪЛЖИТЕЛНИ — не могат да се премахнат
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🔒 Системна база (Задължително)"
+  description: "Основни системни компоненти: PipeWire аудио, NetworkManager, Bluetooth, принтери, Flatpak поддръжка и системни услуги. Не могат да се премахнат."
+  selected: true
+  critical: true
+  packages:
+    - pipewire
+    - pipewire-alsa
+    - pipewire-audio
+    - pipewire-jack
+    - pipewire-pulse
+    - wireplumber
+    - networkmanager
+    - network-manager-applet
+    - bluez
+    - bluez-utils
+    - bluedevil
+    - cups
+    - cups-filters
+    - cups-pdf
+    - cups-pk-helper
+    - flatpak
+    - flatpak-kcm
+    - fwupd
+    - power-profiles-daemon
+    - polkit
+    - polkit-kde-agent
+    - zram-generator
+    - reflector
+    - paru
+    - yay
+
+- name: "🔒 KDE Plasma работен плот (Задължително)"
+  description: "Plasma 6 работен плот, основни KDE приложения: Dolphin, Konsole, Ark, Kate, Spectacle, Gwenview, KCalc, System Monitor, Filelight и др. Не могат да се премахнат."
+  selected: true
+  critical: true
+  packages:
+    - plasma-meta
+    - dolphin
+    - konsole
+    - ark
+    - kate
+    - spectacle
+    - gwenview
+    - kcalc
+    - plasma-systemmonitor
+    - filelight
+    - kfind
+    - kcharselect
+    - kcolorchooser
+    - kscreen
+    - kinfocenter
+    - kdeconnect
+    - kdeplasma-addons
+    - kde-gtk-config
+    - kde-cli-tools
+    - kwallet
+    - kwallet-pam
+    - kvantum
+    - klassy
+    - sddm
+    - sddm-kcm
+    - breeze
+    - breeze-gtk
+
+- name: "🔒 Btrfs защита и Snapper (Задължително)"
+  description: "Автоматични Btrfs снапшоти преди всяка актуализация, зареждане на snapshots от GRUB и BTRFS асистент за управление. Не могат да се премахнат."
+  selected: true
+  critical: true
+  packages:
+    - snapper
+    - snap-pac
+    - grub-btrfs
+    - btrfs-progs
+    - btrfs-assistant
+    - btrfsmaintenance
+    - compsize
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🌐 ИНТЕРНЕТ И КОМУНИКАЦИЯ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🌐 Интернет браузъри"
+  description: "Популярни уеб браузъри. Floorp е базиран на Firefox с разширено управление на поверителността."
+  selected: true
+  critical: false
+  packages:
+    - floorp-bin
+    - firefox
+
+- name: "💬 Съобщения и имейл"
+  description: "Мигновени съобщения, гласови разговори и имейл клиент."
+  selected: false
+  critical: false
+  packages:
+    - telegram-desktop
+    - discord
+    - thunderbird
+    - signal-desktop
+
+- name: "☁️ Облачно съхранение и синхронизация"
+  description: "Инструменти за синхронизация с облачни услуги като Nextcloud, Google Drive, Dropbox и др."
+  selected: false
+  critical: false
+  packages:
+    - rclone
+    - nextcloud-client
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 📄 ОФИС И ПРОДУКТИВНОСТ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "📄 LibreOffice — Офис пакет"
+  description: "Пълен офис пакет: Writer (документи), Calc (таблици), Impress (презентации), Draw (диаграми). Поддържа .docx, .xlsx, .pptx."
+  selected: true
+  critical: false
+  packages:
+    - libreoffice-fresh
+    - libreoffice-fresh-bg
+
+- name: "📑 PDF и документи"
+  description: "Okular — мощен четец на PDF, e-book и комикси. KWrite — лек текстов редактор."
+  selected: true
+  critical: false
+  packages:
+    - okular
+    - kwrite
+
+- name: "🗂️ Управление на задачи и бележки"
+  description: "Приложения за организация, GTD и бележки."
+  selected: false
+  critical: false
+  packages:
+    - kontact
+    - korganizer
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🎵 МУЛТИМЕДИЯ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🎬 Видео и аудио плейъри"
+  description: "VLC — универсален медиен плейър. MPV — лек плейър за терминала. Elisa — KDE музикален плейър. Haruna — модерен видео плейър за KDE."
+  selected: true
+  critical: false
+  packages:
+    - vlc
+    - mpv
+    - elisa
+    - haruna
+
+- name: "🎙️ Аудио обработка и запис"
+  description: "Audacity — запис и редактиране на звук. EasyEffects — еквалайзер за PipeWire. LSP плъгини за ефекти."
+  selected: false
+  critical: false
+  packages:
+    - audacity
+    - easyeffects
+    - lsp-plugins-lv2
+
+- name: "📹 Запис на екран и стрийминг"
+  description: "OBS Studio за стрийминг и запис. Kooha — лек записвач на екран с GIF поддръжка."
+  selected: false
+  critical: false
+  packages:
+    - obs-studio
+    - kooha
+
+- name: "🎞️ Видео редактиране"
+  description: "Kdenlive — мощен видео редактор с GPU ускорение. Включва всички необходими кодеци."
+  selected: false
+  critical: false
+  packages:
+    - kdenlive
+
+- name: "🎵 Разширени мултимедийни кодеци"
+  description: "Пълен набор от аудио и видео кодеци за максимална съвместимост: Opus, FLAC, MP3, Vorbis, Theora, AV1, OpenH264, VP8/VP9, WavPack и GStreamer плъгини."
+  selected: true
+  critical: false
+  packages:
+    - opus
+    - flac
+    - lame
+    - libvorbis
+    - libtheora
+    - libvpx
+    - svt-av1
+    - rav1e
+    - openh264
+    - gst-plugin-pipewire
+    - libmpeg2
+    - wavpack
+    - speex
+    - xvidcore
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🎨 ГРАФИКА И ДИЗАЙН
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🎨 Растерна графика"
+  description: "GIMP — мощна алтернатива на Photoshop. Krita — рисуване и дигитална живопис. Darktable — обработка на RAW снимки."
+  selected: false
+  critical: false
+  packages:
+    - gimp
+    - krita
+    - darktable
+
+- name: "📐 Векторна графика"
+  description: "Inkscape — мощна програма за SVG и векторен дизайн, алтернатива на Illustrator."
+  selected: false
+  critical: false
+  packages:
+    - inkscape
+
+- name: "🧊 3D моделиране и анимация"
+  description: "Blender — индустриален стандарт за 3D моделиране, анимация и рендиране."
+  selected: false
+  critical: false
+  packages:
+    - blender
+
+- name: "📸 Астрофотография"
+  description: "KStars — планетариум и управление на телескопи. Включва INDI за свързване с оборудване."
+  selected: false
+  critical: false
+  packages:
+    - kstars
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🎮 ИГРИ И WINDOWS СЪВМЕСТИМОСТ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🎮 Steam и игрова платформа"
+  description: "Steam с Proton поддръжка за стотици хиляди Windows игри директно на Linux."
+  selected: false
+  critical: false
+  packages:
+    - steam
+    - gamemode
+    - mangohud
+
+- name: "🕹️ Lutris и алтернативни лаунчъри"
+  description: "Lutris за управление на игри от множество платформи. Heroic — GOG и Epic Games Store. ProtonUp-Qt за управление на Proton версии."
+  selected: false
+  critical: false
+  packages:
+    - lutris
+    - heroic-games-launcher-bin
+    - protonup-qt
+
+- name: "🍷 Wine — Windows приложения"
+  description: "Wine Staging с подобрения + Winetricks за инсталиране на Windows библиотеки и runtime-и."
+  selected: false
+  critical: false
+  packages:
+    - wine-staging
+    - winetricks
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 💻 РАЗРАБОТКА И ПРОГРАМИРАНЕ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "💻 Редактори и IDE"
+  description: "Visual Studio Code (VSCodium) — мощен code editor с разширения. Meld — визуален diff/merge инструмент."
+  selected: false
+  critical: false
+  packages:
+    - code
+    - meld
+
+- name: "🐙 Git и контрол на версиите"
+  description: "Git — задължителен инструмент за версионен контрол. Gitg — графичен Git браузър."
+  selected: false
+  critical: false
+  packages:
+    - git
+    - gitg
+
+- name: "🐋 Виртуализация и контейнери"
+  description: "VirtualBox за виртуални машини. Docker за контейнери."
+  selected: false
+  critical: false
+  packages:
+    - virtualbox
+    - docker
+    - docker-compose
+
+- name: "🐍 Програмни езици и среди"
+  description: "Python с pip, Node.js с npm — основни runtime среди за разработка."
+  selected: false
+  critical: false
+  packages:
+    - python
+    - python-pip
+    - nodejs
+    - npm
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🛠️ СИСТЕМНИ ИНСТРУМЕНТИ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "📦 Мениджъри на пакети и магазини"
+  description: "Discover (KDE Store), Pamac-AUR (Manjaro-стил), Octopi — графични интерфейси за pacman и AUR."
+  selected: true
+  critical: false
+  packages:
+    - discover
+    - pamac-aur
+    - octopi
+
+- name: "💾 Дискове, дялове и бекъп"
+  description: "GParted за управление на дялове. Timeshift за системни бекъпи. Partclone за клониране."
+  selected: true
+  critical: false
+  packages:
+    - gparted
+    - timeshift
+    - partclone
+    - fsarchiver
+
+- name: "📊 Мониторинг и диагностика"
+  description: "Btop++ — интерактивен системен монитор. Fastfetch — системна информация. Smartmontools за здравето на дисковете."
+  selected: true
+  critical: false
+  packages:
+    - btop
+    - fastfetch
+    - smartmontools
+    - hwinfo
+
+- name: "🔒 Сигурност и биометрия"
+  description: "UFW защитна стена с Gufw, ClamAV антивирус, Howdy лицево разпознаване и fprintd за пръстов отпечатък."
+  selected: false
+  critical: false
+  packages:
+    - clamav
+    - clamtk
+    - gufw
+    - howdy-git
+    - python-pam
+    - fprintd
+
+- name: "🖨️ Принтери и сканери"
+  description: "Пълна поддръжка за принтери с CUPS, HP драйвери (HPLIP) и сканиране със SANE и Simple Scan."
+  selected: false
+  critical: false
+  packages:
+    - system-config-printer
+    - print-manager
+    - foomatic-db-engine
+    - gutenprint
+    - hplip
+    - sane
+    - simple-scan
+
+- name: "🌐 Мрежови инструменти"
+  description: "Nmap, iperf3, tcpdump, wireguard — инструменти за мрежова диагностика и VPN."
+  selected: false
+  critical: false
+  packages:
+    - nmap
+    - iperf3
+    - tcpdump
+    - wireguard-tools
+
+- name: "🔧 Системно възстановяване"
+  description: "TestDisk, ddrescue, chntpw — инструменти за възстановяване на изгубени данни и Windows пароли."
+  selected: false
+  critical: false
+  packages:
+    - testdisk
+    - ddrescue
+    - chntpw
+    - dislocker
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ♿ ДОСТЪПНОСТ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "♿ Достъпност и помощни технологии"
+  description: "Speech Dispatcher за синтез на реч. Инструменти за достъпност за потребители с увреждания."
+  selected: false
+  critical: false
+  packages:
+    - speech-dispatcher
+    - orca
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 🎓 НАУКА И ОБРАЗОВАНИЕ
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: "🎓 Наука и математика"
+  description: "KStars планетариум, Cantor — математически бележник с поддръжка на Python, R, Julia."
+  selected: false
+  critical: false
+  packages:
+    - cantor
+    - labplot
+
+- name: "🌍 Езици и речници"
+  description: "Tesseract OCR с Български език. Lokalize — инструмент за превод."
+  selected: false
+  critical: false
+  packages:
+    - tesseract-data-bul
+    - tesseract-data-eng

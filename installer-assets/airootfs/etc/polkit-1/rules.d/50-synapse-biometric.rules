@@ -1,0 +1,45 @@
+/* Synapse Linux - Polkit rules for biometric authentication and TPM access
+ *
+ * Allows:
+ *  - fprintd: local users to enroll and verify fingerprints
+ *  - tpm2-tss: local users to access TPM2 for key storage / measured boot
+ *  - fwupd: local users to update firmware (UEFI, touchpad, thunderbolt, etc.)
+ *  - iio-sensor-proxy: local users to read sensor data (auto-rotation, ALS)
+ */
+
+/* Fingerprint enrollment and verification - allow active local session */
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("net.reactivated.fprint") === 0 &&
+        subject.isInGroup("wheel") ||
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+/* TPM2 access for tpm2-tools and tpm2-tss (key sealing, PCR measurements) */
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.tpm2.access" &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+/* Firmware updates via fwupd - allow local active users in wheel group */
+polkit.addRule(function(action, subject) {
+    if ((action.id === "org.freedesktop.fwupd.update-internal" ||
+         action.id === "org.freedesktop.fwupd.downgrade-internal" ||
+         action.id === "org.freedesktop.fwupd.verify-internal" ||
+         action.id === "org.freedesktop.fwupd.unlock-internal") &&
+        subject.isInGroup("wheel") &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+/* IIO sensor proxy - allow all active local sessions to read sensor data */
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("net.hadess.SensorProxy") === 0 &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

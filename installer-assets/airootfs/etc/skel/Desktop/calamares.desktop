@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install Synapse Linux
+Name[bg]=Инсталиране на Synapse Linux
+Comment=Install the operating system to your disk
+Comment[bg]=Инсталирайте операционната система на вашия диск
+Exec=/usr/local/bin/synapse-installer
+TryExec=/usr/local/bin/synapse-installer
+Icon=synapse-logo
+Terminal=false
+Categories=System;Settings;Qt;GTK;
+StartupNotify=true
+X-KDE-autostart-after=plasma-desktop
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,16 @@
+[Global]
+LookAndFeelSet=synapse
+RefreshedConfig=6.5.3
+
+[Style]
+FrameCustomCornerRadius=8
+MenuOpacity=41
+
+[TitleBarOpacity]
+ActiveTitleBarOpacity=71
+InactiveTitleBarOpacity=41
+
+[Windeco]
+AnimationsSpeedRelativeSystem=4
+ButtonIconStyle=StyleTraditional
+WindowCornerRadius=7

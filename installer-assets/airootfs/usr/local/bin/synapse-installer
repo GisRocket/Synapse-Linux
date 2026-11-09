@@ -1,0 +1,162 @@
+#!/usr/bin/env sh
+set -eu
+
+# Calamares reads the netinstall YAML as UTF-8. The early live environment
+# may still report the POSIX/C locale, which makes Qt replace non-ASCII page
+# labels with question marks. Force an available UTF-8 locale for the process.
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+
+if [ ! -f /etc/calamares/settings.conf ] || [ ! -f /etc/calamares/modules/partition.conf ]; then
+    if [ -d /usr/local/share/synapse-installer/calamares ]; then
+        mkdir -p /etc/calamares
+        cp -a /usr/local/share/synapse-installer/calamares/. /etc/calamares/ 2>/dev/null || true
+    fi
+fi
+
+if [ ! -f /etc/calamares/settings.conf ] || [ ! -f /etc/calamares/modules/partition.conf ]; then
+    kdialog --error 'Synapse Installer configuration is incomplete. Please boot a newly built ISO.' || true
+    exit 1
+fi
+
+# Prepare private isolated library directory for Calamares
+CALAMARES_LIB_DIR="/usr/lib/calamares/lib"
+mkdir -p "$CALAMARES_LIB_DIR" 2>/dev/null || true
+
+# Locate system (new) Boost.Python library
+SYS_BOOST_PY=""
+for candidate in \
+    /usr/lib/libboost_python314.so.1.92.0 \
+    /usr/lib/libboost_python314.so \
+    /usr/lib/libboost_python314.so.1.* \
+    /usr/lib/libboost_python3.so; do
+    if [ -e "$candidate" ]; then
+        SYS_BOOST_PY=$(readlink -f "$candidate" 2>/dev/null || echo "$candidate")
+        if [ -f "$SYS_BOOST_PY" ]; then
+            break
+        fi
+    fi
+done
+
+# Locate bundled (old) Boost.Python library from /packages/calamares-libs/<architecture>/
+OLD_BOOST_PY=""
+for candidate in \
+    /usr/lib/calamares/libboost_python314.so.1.91.0 \
+    /usr/local/share/synapse-installer/calamares/libs/libboost_python314.so.1.91.0 \
+    /usr/lib/calamares/libboost_python3*.so* \
+    /usr/local/share/synapse-installer/calamares/libs/libboost_python3*.so*; do
+    if [ -e "$candidate" ]; then
+        OLD_BOOST_PY=$(readlink -f "$candidate" 2>/dev/null || echo "$candidate")
+        if [ -f "$OLD_BOOST_PY" ]; then
+            break
+        fi
+    fi
+done
+
+# Fallback OLD_BOOST_PY to SYS_BOOST_PY if old version is absent
+[ -z "$OLD_BOOST_PY" ] && OLD_BOOST_PY="$SYS_BOOST_PY"
+
+# 1.92.0 & default generic links point to system (new) version
+if [ -n "$SYS_BOOST_PY" ] && [ -f "$SYS_BOOST_PY" ]; then
+    ln -sf "$SYS_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so.1.92.0" 2>/dev/null || true
+    ln -sf "$SYS_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so" 2>/dev/null || true
+    ln -sf "$SYS_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python3.so" 2>/dev/null || true
+fi
+
+# 1.91.0 and older versions point to bundled (old) version from packages/calamares-libs/
+if [ -n "$OLD_BOOST_PY" ] && [ -f "$OLD_BOOST_PY" ]; then
+    ln -sf "$OLD_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so.1.91.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so.1.90.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so.1.89.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_PY" "$CALAMARES_LIB_DIR/libboost_python314.so.1.88.0" 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
+# libboost_container — same isolation pattern as libboost_python above
+# ---------------------------------------------------------------------------
+
+# Locate system (new) libboost_container
+SYS_BOOST_CONT=""
+for candidate in \
+    /usr/lib/libboost_container.so.1.92.0 \
+    /usr/lib/libboost_container.so \
+    /usr/lib/libboost_container.so.1.*; do
+    if [ -e "$candidate" ]; then
+        SYS_BOOST_CONT=$(readlink -f "$candidate" 2>/dev/null || echo "$candidate")
+        if [ -f "$SYS_BOOST_CONT" ]; then
+            break
+        fi
+    fi
+done
+
+# Locate bundled (old) libboost_container
+OLD_BOOST_CONT=""
+for candidate in \
+    /usr/lib/calamares/libboost_container.so.1.91.0 \
+    /usr/local/share/synapse-installer/calamares/libs/libboost_container.so.1.91.0 \
+    /usr/lib/calamares/libboost_container.so.1.* \
+    /usr/local/share/synapse-installer/calamares/libs/libboost_container.so.*; do
+    if [ -e "$candidate" ]; then
+        OLD_BOOST_CONT=$(readlink -f "$candidate" 2>/dev/null || echo "$candidate")
+        if [ -f "$OLD_BOOST_CONT" ]; then
+            break
+        fi
+    fi
+done
+
+# Fallback OLD_BOOST_CONT to SYS_BOOST_CONT if old version is absent
+[ -z "$OLD_BOOST_CONT" ] && OLD_BOOST_CONT="$SYS_BOOST_CONT"
+
+# 1.92.0 & default generic container links → system version
+if [ -n "$SYS_BOOST_CONT" ] && [ -f "$SYS_BOOST_CONT" ]; then
+    ln -sf "$SYS_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so.1.92.0" 2>/dev/null || true
+    ln -sf "$SYS_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so" 2>/dev/null || true
+fi
+
+# 1.91.0 and older container links → bundled (old) version
+if [ -n "$OLD_BOOST_CONT" ] && [ -f "$OLD_BOOST_CONT" ]; then
+    ln -sf "$OLD_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so.1.91.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so.1.90.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so.1.89.0" 2>/dev/null || true
+    ln -sf "$OLD_BOOST_CONT" "$CALAMARES_LIB_DIR/libboost_container.so.1.88.0" 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
+# Link all bundled Boost libraries (libboost_graph, etc.) for Calamares
+# ---------------------------------------------------------------------------
+for src_dir in /usr/lib/calamares /usr/local/share/synapse-installer/calamares/libs; do
+    if [ -d "$src_dir" ]; then
+        for libfile in "$src_dir"/libboost_*.so.*; do
+            [ -f "$libfile" ] || continue
+            libname=$(basename "$libfile")
+            ln -sf "$libfile" "$CALAMARES_LIB_DIR/$libname" 2>/dev/null || true
+        done
+    fi
+done
+
+REAL_PY314=""
+for py_cand in \
+    /usr/lib/libpython3.14.so \
+    /usr/lib/libpython3.14.so.1.0 \
+    /usr/lib/libpython3.so; do
+    if [ -e "$py_cand" ]; then
+        REAL_PY314=$(readlink -f "$py_cand" 2>/dev/null || echo "$py_cand")
+        if [ -f "$REAL_PY314" ]; then
+            break
+        fi
+    fi
+done
+
+if [ -n "$REAL_PY314" ] && [ -f "$REAL_PY314" ]; then
+    for target_name in \
+        libpython3.14.so.1.0 \
+        libpython3.14.so; do
+        if [ ! -e "$CALAMARES_LIB_DIR/$target_name" ]; then
+            ln -sf "$REAL_PY314" "$CALAMARES_LIB_DIR/$target_name" 2>/dev/null || true
+        fi
+    done
+fi
+
+export LD_LIBRARY_PATH="$CALAMARES_LIB_DIR:/usr/lib/calamares:${LD_LIBRARY_PATH:-}"
+
+exec sudo -E LD_LIBRARY_PATH="$LD_LIBRARY_PATH" /usr/bin/calamares "$@"

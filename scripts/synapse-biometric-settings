@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Small KDE-friendly GUI for fingerprint and IR face enrollment."""
+
+import os
+import shutil
+import sys
+
+from PyQt6.QtCore import QProcess, Qt
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGroupBox,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QPlainTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class BiometricSettings(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Biometric Login")
+        self.resize(640, 480)
+        self.process = None
+
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        intro = QLabel(
+            "Set up fingerprint and IR camera login for KDE Plasma.\n"
+            "The normal password remains available as a fallback."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        fingerprint = QGroupBox("Fingerprint")
+        fingerprint_layout = QVBoxLayout(fingerprint)
+        enroll = QPushButton("Enroll fingerprint")
+        enroll.clicked.connect(lambda: self.run_command("fprintd-enroll", []))
+        delete = QPushButton("Remove saved fingerprints")
+        delete.clicked.connect(lambda: self.run_command("fprintd-delete", []))
+        fingerprint_layout.addWidget(enroll)
+        fingerprint_layout.addWidget(delete)
+        layout.addWidget(fingerprint)
+
+        face = QGroupBox("IR camera / face login")
+        face_layout = QVBoxLayout(face)
+        add_face = QPushButton("Enroll face")
+        add_face.clicked.connect(self.enroll_face)
+        test_face = QPushButton("Test camera and face recognition")
+        test_face.clicked.connect(self.test_face)
+        clear_face = QPushButton("Remove saved face models")
+        clear_face.clicked.connect(self.clear_face)
+        face_layout.addWidget(add_face)
+        face_layout.addWidget(test_face)
+        face_layout.addWidget(clear_face)
+        layout.addWidget(face)
+
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setPlaceholderText("Operation status will appear here…")
+        layout.addWidget(self.output, 1)
+        self.setCentralWidget(root)
+
+    def command_exists(self, command):
+        return shutil.which(command) is not None
+
+    def enroll_face(self):
+        if not self.command_exists("howdy"):
+            self.show_error("Howdy is not installed in this system.")
+            return
+        self.run_command("pkexec", ["howdy", "-U", os.environ.get("USER", ""), "add"])
+
+    def test_face(self):
+        if not self.command_exists("howdy"):
+            self.show_error("Howdy is not installed in this system.")
+            return
+        self.run_command("pkexec", ["howdy", "-U", os.environ.get("USER", ""), "test"])
+
+    def clear_face(self):
+        if not self.command_exists("howdy"):
+            self.show_error("Howdy is not installed in this system.")
+            return
+        self.run_command("pkexec", ["howdy", "-U", os.environ.get("USER", ""), "clear"])
+
+    def run_command(self, program, args):
+        if not self.command_exists(program):
+            self.show_error(f"Command not available: {program}")
+            return
+        if self.process and self.process.state() != QProcess.ProcessState.NotRunning:
+            QMessageBox.information(self, "Biometric Login", "Another operation is already running.")
+            return
+
+        self.output.appendPlainText(f"> {program} {' '.join(args)}")
+        self.process = QProcess(self)
+        self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.process.readyReadStandardOutput.connect(self.read_output)
+        self.process.finished.connect(self.finished)
+        self.process.start(program, args)
+
+    def read_output(self):
+        if self.process:
+            text = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace")
+            if text:
+                self.output.insertPlainText(text)
+                self.output.ensureCursorVisible()
+
+    def finished(self, exit_code, _status):
+        self.read_output()
+        self.output.appendPlainText(f"\nFinished with exit code {exit_code}.\n")
+
+    def show_error(self, message):
+        QMessageBox.warning(self, "Biometric Login", message)
+
+
+app = QApplication(sys.argv)
+app.setApplicationDisplayName("Biometric Login")
+window = BiometricSettings()
+window.show()
+sys.exit(app.exec())

@@ -1,0 +1,15 @@
+#%PAM-1.0
+auth        required    pam_env.so
+auth        required    pam_shells.so
+auth        required    pam_nologin.so
+# SDDM's automatic login has no password to validate. Let this PAM service
+# accept the selected live user, while retaining the normal account/session
+# checks below.
+auth        sufficient  pam_permit.so
+-auth       optional    pam_gnome_keyring.so
+-auth       optional    pam_kwallet5.so
+account     include     system-local-login
+password    include     system-local-login
+session     include     system-local-login
+-session    optional    pam_gnome_keyring.so auto_start
+-session    optional    pam_kwallet5.so auto_start

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.gisrocket.synapse_run</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Synapse Run</name>
+  <summary>A Windows-like Run dialog for KDE Plasma</summary>
+  <description>
+    <p>
+      Synapse Run is the  fast, lightweight Run dialog built with PyQt6 from Synapse Linux.
+      It features Windows compatibility aliases (cmd, taskmgr, calc, notepad),
+      smart filesystem and binary auto-completion, native sudo elevation support,
+      and seamless integration with KDE Dolphin and Konsole.
+    </p>
+  </description>
+  <launchable type="desktop-id">synapse-run.desktop</launchable>
+  <url type="homepage">https://github.com/GisRocket/Synapse-Linux</url>
+  <provides>
+    <binary>synapse-run</binary>
+  </provides>
+</component>

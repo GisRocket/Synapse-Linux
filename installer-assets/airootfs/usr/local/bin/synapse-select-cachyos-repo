@@ -1,0 +1,9 @@
+#!/bin/bash
+# CachyOS CPU microarchitecture repository selector for Synapse Linux
+set -e
+
+if grep -q "avx2" /proc/cpuinfo 2>/dev/null; then
+    echo "[Synapse] CPU supports AVX2 (x86_64-v3 optimization enabled)."
+else
+    echo "[Synapse] CPU generic x86_64."
+fi

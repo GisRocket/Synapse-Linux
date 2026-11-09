@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse Linux Setup
+Comment=First-boot OOBE setup wizard for Synapse Linux
+Exec=/usr/bin/synapse-oobe
+Icon=preferences-system
+Terminal=false
+Categories=Utility;Settings;
+X-KDE-autostart-after=panel

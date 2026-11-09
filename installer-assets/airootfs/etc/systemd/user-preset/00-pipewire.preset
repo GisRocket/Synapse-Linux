@@ -1,0 +1,6 @@
+# Enable PipeWire audio services for all user sessions
+enable pipewire.socket
+enable pipewire-pulse.socket
+enable pipewire.service
+enable pipewire-pulse.service
+enable wireplumber.service

@@ -1,0 +1,10 @@
+[Theme]
+name=breeze-dark
+defaultTheme=breeze-dark
+wallpaper=/usr/share/backgrounds/synapse-linux-dark.png
+
+[Colors]
+Colors=SynapseDark
+
+[General]
+Theme=breeze-dark

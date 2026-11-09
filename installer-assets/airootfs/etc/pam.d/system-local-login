@@ -1,0 +1,11 @@
+#%PAM-1.0
+# Synapse Linux - system-local-login PAM configuration
+# Enables fingerprint authentication (fprintd) as an alternative to password.
+# "sufficient" means: if fingerprint succeeds, skip password.
+# Falls back to standard password auth if no fingerprint reader is present.
+
+-auth     sufficient  pam_fprintd.so
+-auth     sufficient  pam_howdy.so
+auth      include     system-auth
+account   include     system-auth
+session   include     system-auth

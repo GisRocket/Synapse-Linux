@@ -1,0 +1,7 @@
+/* Synapse Linux Live Session: passwordless polkit for live user & wheel */
+polkit.addRule(function(action, subject) {
+    if ((subject.isInGroup("wheel") || subject.user == "synapse") && subject.active == true) {
+        return polkit.Result.YES;
+    }
+});
+

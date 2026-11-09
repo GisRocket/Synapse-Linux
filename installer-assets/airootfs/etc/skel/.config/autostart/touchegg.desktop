@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Touchégg
+Comment=Touchpad and touchscreen gesture recognizer
+Exec=touchegg
+Terminal=false
+Hidden=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

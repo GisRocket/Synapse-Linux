@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse Run
+Comment=Run command
+Exec=krunner
+Icon=system-run
+Terminal=false
+Categories=Qt;System;Utility;
+X-KDE-Keywords=run,command,execute,program
+X-KDE-StartupNotify=false
+X-GNOME-Autostart-enabled=true

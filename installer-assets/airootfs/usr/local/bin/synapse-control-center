@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Synapse Linux Control Center toggle helper for touch gestures & shortcuts
+export DISPLAY="${DISPLAY:-:0}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+
+QDBUS_CMD="qdbus"
+command -v qdbus6 >/dev/null 2>&1 && QDBUS_CMD="qdbus6"
+
+# 1. Try invoking KdeControlStation or Plasma Action Center via shortcuts
+if command -v xdotool >/dev/null 2>&1; then
+    xdotool key --clearmodifiers Super_L+a 2>/dev/null || true
+elif command -v "$QDBUS_CMD" >/dev/null 2>&1; then
+    "$QDBUS_CMD" org.kde.kglobalaccel /component/plasmashell invokeShortcut "manage activities" 2>/dev/null || true
+fi

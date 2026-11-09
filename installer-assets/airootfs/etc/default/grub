@@ -1,0 +1,17 @@
+# GRUB boot loader configuration for Synapse Linux
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=menu
+GRUB_DISTRIBUTOR="Synapse Linux"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0"
+GRUB_CMDLINE_LINUX=""
+
+# Graphics and display
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
+
+# Dual-boot support: Enable os-prober to detect Windows / other Linux OSes
+GRUB_DISABLE_OS_PROBER=false
+
+# Theme and background
+GRUB_BACKGROUND="/usr/share/backgrounds/synapse-linux-dark.png"

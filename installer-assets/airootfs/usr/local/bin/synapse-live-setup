@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Synapse Linux Live ISO Startup Configuration
+# Runs at boot before display manager (SDDM)
+set -euo pipefail
+
+echo "[synapse-live-setup] Initializing Synapse Live Environment..."
+
+# 1. Ensure the live user has an empty password and is unlocked.
+if id -u synapse >/dev/null 2>&1; then
+    passwd -u synapse 2>/dev/null || true
+    passwd -d synapse 2>/dev/null || true
+fi
+[ -f /etc/shadow ] && sed -i 's/^synapse:[^:]*:/synapse::/' /etc/shadow 2>/dev/null || true
+
+# 2. Re-apply /etc settings from installer-assets payload if present
+PAYLOAD_ETC="/usr/local/share/synapse-installer/calamares/installer-assets/airootfs/etc"
+if [ -d "$PAYLOAD_ETC" ]; then
+    echo "[synapse-live-setup] Applying /etc settings from installer payload..."
+    cp -af "$PAYLOAD_ETC/." /etc/ 2>/dev/null || true
+fi
+
+# 3. Ensure permissions on sudoers
+chmod 0750 /etc/sudoers.d 2>/dev/null || true
+chmod 0440 /etc/sudoers.d/* 2>/dev/null || true
+
+# 4. Ensure OOBE executable permissions
+for oobe_path in /usr/bin/synapse-oobe /usr/local/bin/synapse-oobe /usr/share/synapse/oobe/synapse-oobe.py; do
+    [ -f "$oobe_path" ] && chmod 0755 "$oobe_path" 2>/dev/null || true
+done
+[ -f /usr/bin/synapse-oobe ] && [ ! -f /usr/local/bin/synapse-oobe ] && ln -sf /usr/bin/synapse-oobe /usr/local/bin/synapse-oobe 2>/dev/null || true
+
+# 5. Ensure theme symlinks for synapse-dark
+if [ -d /usr/share/plasma/look-and-feel/Synapse-Dark ]; then
+    ln -sfn Synapse-Dark /usr/share/plasma/look-and-feel/synapse-dark 2>/dev/null || true
+fi
+if [ -d /usr/share/plasma/look-and-feel/Synapse-Light ]; then
+    ln -sfn Synapse-Light /usr/share/plasma/look-and-feel/synapse-light 2>/dev/null || true
+fi
+
+# 6. Ensure PipeWire user services are enabled
+mkdir -p /etc/systemd/user/sockets.target.wants /etc/systemd/user/default.target.wants
+for sock in pipewire.socket pipewire-pulse.socket; do
+    [ -f "/usr/lib/systemd/user/$sock" ] && ln -sfn "/usr/lib/systemd/user/$sock" "/etc/systemd/user/sockets.target.wants/$sock" 2>/dev/null || true
+done
+for srv in pipewire.service pipewire-pulse.service wireplumber.service; do
+    [ -f "/usr/lib/systemd/user/$srv" ] && ln -sfn "/usr/lib/systemd/user/$srv" "/etc/systemd/user/default.target.wants/$srv" 2>/dev/null || true
+done
+
+echo "[synapse-live-setup] Live environment initialization complete."
+exit 0

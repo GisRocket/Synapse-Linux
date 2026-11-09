@@ -1,0 +1,11 @@
+NAME="Synapse Linux"
+PRETTY_NAME="Synapse Linux"
+ID=synapse
+ID_LIKE="cachyos arch"
+BUILD_ID=rolling
+ANSI_COLOR="38;2;23;147;209"
+HOME_URL="https://gisrocket.github.io/Synapse-Linux/"
+DOCUMENTATION_URL="https://wiki.archlinux.org/"
+SUPPORT_URL="https://gisrocket.github.io/Synapse-Linux/"
+BUG_REPORT_URL="https://github.com/GisRocket/Synapse-Linux/issues"
+LOGO=synapse-logo

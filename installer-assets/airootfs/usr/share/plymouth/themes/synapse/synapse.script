@@ -1,0 +1,134 @@
+# --- Synapse Linux Plymouth Boot Screen ---
+# Layout:
+#   TOP:    OEM/BGRT firmware logo (rendered by Plymouth hardware layer)
+#   CENTER: Spinning circle loader
+#   BOTTOM: Synapse (Mopo) logo watermark
+
+# ─── Background ───────────────────────────────────────────────────────────────
+Window.SetBackgroundTopColor(0.063, 0.063, 0.078);      # #101014 near-black
+Window.SetBackgroundBottomColor(0.047, 0.047, 0.063);   # #0c0c10 dark navy
+
+# ─── Screen dimensions ────────────────────────────────────────────────────────
+screen_width  = Window.GetWidth();
+screen_height = Window.GetHeight();
+
+# ─── Synapse logo (bottom watermark) ─────────────────────────────────────────
+logo_image = Image("arch-logo.png");
+
+# Scale logo to ~15% of screen width, maintain aspect ratio
+logo_target_w = Math.Int(screen_width * 0.15);
+logo_scale    = logo_target_w / logo_image.GetWidth();
+logo_w        = Math.Int(logo_image.GetWidth()  * logo_scale);
+logo_h        = Math.Int(logo_image.GetHeight() * logo_scale);
+
+if (logo_w > 1) {
+    logo_scaled = logo_image.Scale(logo_w, logo_h);
+} else {
+    logo_scaled = logo_image;
+    logo_w = logo_image.GetWidth();
+    logo_h = logo_image.GetHeight();
+}
+
+logo_sprite = Sprite(logo_scaled);
+logo_sprite.SetX(Math.Int((screen_width - logo_w) / 2));
+logo_sprite.SetY(Math.Int(screen_height - logo_h - 32));
+logo_sprite.SetOpacity(0.85);
+
+# ─── "Powered by Arch and KDE" text ──────────────────────────────────────────
+tag_image  = Image.Text("Powered by Arch and KDE", 0.55, 0.55, 0.65, 1, "Sans 9");
+tag_sprite = Sprite(tag_image);
+tag_sprite.SetX(Math.Int((screen_width - tag_image.GetWidth()) / 2));
+tag_sprite.SetY(Math.Int(screen_height - tag_image.GetHeight() - 8));
+tag_sprite.SetOpacity(0.45);
+
+# ─── Spinning circle loader ───────────────────────────────────────────────────
+# Draws N dots arranged in a circle; each dot fades in/out with a phase offset
+# creating a smooth clockwise spinner effect without requiring any image files.
+
+num_dots   = 12;
+dot_radius = 5;          # radius of each dot (pixels)
+ring_r     = 36;         # radius of the spinner ring
+
+# Centre of spinner — slightly above centre of screen
+cx = Math.Int(screen_width  / 2);
+cy = Math.Int(screen_height / 2) - 30;
+
+# Pre-create one reusable dot image (white circle)
+dot_img = Image(dot_radius * 2 + 2, dot_radius * 2 + 2);
+
+# We'll draw the spinner using Sprite objects placed around the ring
+dot_sprite[0]  = 0;
+
+for (i = 0; i < num_dots; i++) {
+    dot_sprite[i] = Sprite();
+    dot_sprite[i].SetImage(dot_img);
+}
+
+# ─── Animation callback ───────────────────────────────────────────────────────
+fun refresh_callback() {
+    t = Plymouth.GetTime();
+
+    # Spinner: rotate dots at 1.5 revolutions/sec
+    angle_step = 2.0 * 3.14159265 / num_dots;
+
+    for (i = 0; i < num_dots; i++) {
+        # Angle for this dot at time t
+        angle = angle_step * i - t * 1.5 * 2.0 * 3.14159265;
+
+        dx = Math.Int(cx + ring_r * Math.Cos(angle) - dot_radius);
+        dy = Math.Int(cy + ring_r * Math.Sin(angle) - dot_radius);
+
+        dot_sprite[i].SetX(dx);
+        dot_sprite[i].SetY(dy);
+
+        # Opacity trail: leading dot is bright, trailing dots fade
+        # Phase relative to current "head" position
+        phase = (i / num_dots);
+        opacity = 0.12 + 0.88 * phase * phase;   # quadratic fade
+        dot_sprite[i].SetOpacity(opacity);
+
+        # Build dot image with correct colour (white with opacity handled above)
+        d = Image(dot_radius * 2 + 2, dot_radius * 2 + 2);
+        for (px = 0; px < dot_radius * 2 + 2; px++) {
+            for (py = 0; py < dot_radius * 2 + 2; py++) {
+                ddx = px - dot_radius;
+                ddy = py - dot_radius;
+                dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                if (dist <= dot_radius) {
+                    # Soft anti-aliased edge
+                    alpha = 1.0;
+                    if (dist > dot_radius - 1.2) {
+                        alpha = (dot_radius - dist) / 1.2;
+                    }
+                    d.SetPixelAt(px, py, 1.0, 1.0, 1.0, alpha);
+                }
+            }
+        }
+        dot_sprite[i].SetImage(d);
+    }
+}
+
+Plymouth.SetRefreshCallback(refresh_callback);
+
+# ─── Message display (password prompt, fsck, etc.) ───────────────────────────
+message_sprite = Sprite();
+message_sprite.SetX(Math.Int(screen_width  * 0.10));
+message_sprite.SetY(Math.Int(screen_height * 0.88));
+
+fun display_message_callback(text) {
+    msg_img = Image.Text(text, 0.75, 0.75, 0.85, 1, "Sans 10");
+    message_sprite.SetImage(msg_img);
+}
+Plymouth.SetDisplayMessageCallback(display_message_callback);
+
+fun clear_message_callback() {
+    message_sprite.SetImage(Image(1, 1));
+}
+Plymouth.SetClearMessageCallback(clear_message_callback);
+
+# ─── Password dialog ──────────────────────────────────────────────────────────
+fun display_password_callback(prompt, bullets) {
+    prompt_img = Image.Text(prompt, 0.9, 0.9, 1.0, 1, "Sans 11");
+    message_sprite.SetImage(prompt_img);
+}
+Plymouth.SetDisplayPasswordCallback(display_password_callback);

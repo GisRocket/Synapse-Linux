@@ -1,0 +1,26 @@
+[78439dd9-172b-49d6-9a0f-6d558ea4690b]
+Description=Run window in bottom left
+position=0,643
+positionrule=3
+wmclass=synapse-run
+wmclassmatch=1
+
+[General]
+count=2
+rules=78439dd9-172b-49d6-9a0f-6d558ea4690b,c04f1cef-89b5-4fe2-bba1-c655654e8dbf
+
+[Synapse Run Position]
+Description=Position Synapse Run at bottom left
+position=0,10000
+positionrule=2
+wmclass=synapse-run
+wmclassmatch=1
+
+[c04f1cef-89b5-4fe2-bba1-c655654e8dbf]
+Description=Global Transperency
+Enabled=false
+opacityactive=93
+opacityactiverule=2
+opacityinactive=85
+opacityinactiverule=2
+wmclasscomplete=true

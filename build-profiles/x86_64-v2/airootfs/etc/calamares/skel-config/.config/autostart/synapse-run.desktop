@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse Run
+Comment=Run command dialog
+Exec=krunner
+Icon=system-run
+Terminal=false
+X-GNOME-Autostart-enabled=true

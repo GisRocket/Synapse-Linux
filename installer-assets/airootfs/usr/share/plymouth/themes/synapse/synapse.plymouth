@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Synapse Linux
+Description=Synapse Dark boot screen with spinning loader and Mopo logo
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/synapse
+ScriptFile=/usr/share/plymouth/themes/synapse/synapse.script

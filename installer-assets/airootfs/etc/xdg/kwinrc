@@ -1,0 +1,14 @@
+[org.kde.kdecoration2]
+library=org.kde.klassy
+theme=Klassy
+
+[Compositing]
+GLTextureFilter=1
+MaxFPS=60
+RenderRate=60
+RenderingBackend=OpenGL
+
+[Plugins]
+blurEnabled=true
+kzonesEnabled=true
+touchpointsEnabled=true

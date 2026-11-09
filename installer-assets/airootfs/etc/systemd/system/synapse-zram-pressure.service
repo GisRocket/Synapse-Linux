@@ -1,0 +1,7 @@
+[Unit]
+Description=Activate Synapse zram under memory pressure
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/synapse-zram-pressure

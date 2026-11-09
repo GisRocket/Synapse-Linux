@@ -1,0 +1,10 @@
+#!/bin/bash
+# build.sh - Скрипт за сглобяване на ISO-то
+
+# Вземаме версията
+VERSION=$(date +%Y.%m)
+BRANDING_DIR="airootfs/etc/calamares/branding/mydistro"
+
+# Генерираме истинския branding.desc за Calamares
+sed "s/@RELEASE_VERSION@/$VERSION/g" "$BRANDING_DIR/branding.desc.in" > "$BRANDING_DIR/branding.desc"
+

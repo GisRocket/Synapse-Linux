@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Synapse Linux Installer
+Comment=Launch Calamares installer
+Exec=/usr/local/bin/synapse-installer
+TryExec=/usr/local/bin/synapse-installer
+Icon=system-run
+Terminal=false
+Categories=System;Settings;
+X-KDE-autostart-after=login
+X-GNOME-Autostart-enabled=true

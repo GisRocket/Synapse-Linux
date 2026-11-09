@@ -1,0 +1,27 @@
+[Libinput]
+# Global fallback for libinput touchpad devices in KDE Plasma
+[Libinput][0][0][Touchpad]
+NaturalScroll=true
+TapToClick=true
+TwoFingerScroll=true
+
+[Libinput][0][0][ETPS/2 Elantech Touchpad]
+NaturalScroll=true
+TapToClick=true
+TwoFingerScroll=true
+
+[Libinput][0][0][SynPS/2 Synaptics TouchPad]
+NaturalScroll=true
+TapToClick=true
+TwoFingerScroll=true
+
+[Libinput][0][0][MSFT0001:00 04F3:3158 Touchpad]
+NaturalScroll=true
+TapToClick=true
+TwoFingerScroll=true
+
+[Mouse]
+cursorTheme=Breeze_Light
+
+[Keyboard]
+NumLock=0

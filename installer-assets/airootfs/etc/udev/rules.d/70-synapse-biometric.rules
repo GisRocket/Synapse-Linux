@@ -1,0 +1,42 @@
+# Synapse Linux - udev rules for biometric and sensor hardware
+#
+# Fingerprint readers: grant plugdev group access so fprintd works without root
+SUBSYSTEM=="usb", ATTR{idVendor}=="138a", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # Validity Sensors
+SUBSYSTEM=="usb", ATTR{idVendor}=="06cb", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # Synaptics
+SUBSYSTEM=="usb", ATTR{idVendor}=="27c6", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # Goodix
+SUBSYSTEM=="usb", ATTR{idVendor}=="10a5", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # FPC
+SUBSYSTEM=="usb", ATTR{idVendor}=="2808", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # Razer
+SUBSYSTEM=="usb", ATTR{idVendor}=="1c7a", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # LighTuning / Egis
+SUBSYSTEM=="usb", ATTR{idVendor}=="04f3", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # Elan / EETI
+SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="2016", GROUP="plugdev", MODE="0664", TAG+="uaccess"  # STM32 / Integrated BioCam
+
+# Integrated fingerprint readers (HID / SPI / I2C - match by subsystem)
+SUBSYSTEM=="hid", ATTRS{idVendor}=="138a", GROUP="plugdev", MODE="0664"
+SUBSYSTEM=="hid", ATTRS{idVendor}=="06cb", GROUP="plugdev", MODE="0664"
+SUBSYSTEM=="hid", ATTRS{idVendor}=="27c6", GROUP="plugdev", MODE="0664"
+SUBSYSTEM=="hid", ATTRS{idVendor}=="04f3", GROUP="plugdev", MODE="0664"
+
+# IR (Infrared) cameras for Windows Hello-style face authentication
+# Grant video group access; iio-sensor-proxy and ir-keytable handle the rest
+SUBSYSTEM=="video4linux", ATTRS{name}=="*infrared*", GROUP="video", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="video4linux", ATTRS{name}=="*ir*", GROUP="video", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="video4linux", ATTRS{name}=="*IR*", GROUP="video", MODE="0660", TAG+="uaccess"
+# Realtek IR cameras (common in HP, Dell, Lenovo laptops)
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="5842", GROUP="video", MODE="0664", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="58f4", GROUP="video", MODE="0664", TAG+="uaccess"
+# Sunplus IR cameras
+SUBSYSTEM=="usb", ATTR{idVendor}=="1c4f", GROUP="video", MODE="0664", TAG+="uaccess"
+
+# IIO (Industrial I/O) sensors: accelerometers, gyroscopes, ambient light
+# Used by iio-sensor-proxy for automatic screen rotation and sensor access
+SUBSYSTEM=="iio", GROUP="input", MODE="0660"
+KERNEL=="iio:device*", GROUP="input", MODE="0660"
+
+# TPM2 - Trusted Platform Module
+# Provides /dev/tpm0 and /dev/tpmrm0 (resource manager)
+KERNEL=="tpm[0-9]*", GROUP="tss", MODE="0660"
+KERNEL=="tpmrm[0-9]*", GROUP="tss", MODE="0660"
+
+# Microsoft Pluton Security Processor (appears as TPM2 or security co-processor)
+SUBSYSTEM=="tpm", GROUP="tss", MODE="0660"
+KERNEL=="tpm*", GROUP="tss", MODE="0660"

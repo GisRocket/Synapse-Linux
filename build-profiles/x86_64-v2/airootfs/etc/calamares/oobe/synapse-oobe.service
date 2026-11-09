@@ -1,0 +1,16 @@
+[Unit]
+Description=Synapse Linux First-Boot OOBE Setup Wizard
+After=graphical.target network.target
+ConditionPathExists=/etc/synapse-installed
+
+[Service]
+Type=simple
+User=root
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/run/user/0/xauthority
+ExecStart=/usr/bin/synapse-oobe
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

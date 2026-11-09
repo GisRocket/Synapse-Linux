@@ -1,0 +1,38 @@
+# Calamares Branding Configuration for Synapse Linux
+---
+componentName:  synapse
+
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1000px,680px
+windowPlacement: center
+
+strings:
+    productName:         Synapse Linux
+    shortProductName:    Synapse
+    version:             2026.08 Rolling
+    shortVersion:        2026.08
+    versionedName:       Synapse Linux 2026.08
+    shortVersionedName:  Synapse 2026.08
+    bootloaderEntryName: Synapse Linux
+    productUrl:          http://gisrocket.github.io/Synapse-Linux/
+    supportUrl:          https://wiki.archlinux.org/
+    knownIssuesUrl:      https://github.com/GisRocket/Synapse-Linux/issues
+    releaseNotesUrl:     https://github.com/GisRocket/Synapse-Linux/releases
+
+images:
+    productLogo:         "synapse-logo.png"
+    productIcon:         "synapse-logo.svg"
+    productWelcome:      "wallpaper.png"
+
+slideshow:               "slideshow.qml"
+slideshowAPI:            2
+
+style:
+    SidebarBackground:        "#0b0d13"
+    SidebarText:              "#a0a5b5"
+    SidebarTextCurrent:       "#ffffff"
+    SidebarBackgroundCurrent: "#1793d1"
+
+stylesheet:              "style.qss"

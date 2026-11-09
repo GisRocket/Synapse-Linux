@@ -1,0 +1,31 @@
+[General]
+ColorScheme=SynapseDark
+Name=Synapse Dark
+widgetStyle=klassy
+LookAndFeelPackage=synapse
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=synapse
+widgetStyle=klassy
+AnimateMenu=true
+Font=Noto Sans,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+Fixed=Noto Sans Mono,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+FontChooser=modern
+SmallFont=Noto Sans,8,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
+
+[Keyboard]
+AutoRepeatRate=16
+AutoRepeatSustain=33
+RepeatRate=16
+RepeatSustain=33
+
+[Mouse]
+cursorTheme=Breeze_Light
+wheelScrollLines=3
+
+[WM]
+activeBackground=54,56,62
+inactiveBackground=44,46,52

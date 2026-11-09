@@ -1,0 +1,10 @@
+[Unit]
+Description=Monitor available memory for Synapse zram
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=10s
+Unit=synapse-zram-pressure.service
+
+[Install]
+WantedBy=timers.target
