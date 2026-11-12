@@ -49,6 +49,7 @@
   critical: true
   packages:
     - plasma-meta
+    - plasma-workspace
     - dolphin
     - konsole
     - ark
@@ -88,6 +89,13 @@
     - btrfs-assistant
     - btrfsmaintenance
     - compsize
+
+- name: "🪟 Поддръжка за Dual Boot (GRUB)"
+  description: "Открива Windows и други Linux системи и ги добавя в менюто на GRUB. Избрано по подразбиране; изисква споделена EFI дялова таблица или ръчно монтиране на EFI дяла без форматиране."
+  selected: true
+  critical: false
+  packages:
+    - os-prober
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 🌐 ИНТЕРНЕТ И КОМУНИКАЦИЯ

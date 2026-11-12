@@ -9,6 +9,7 @@ RenderRate=60
 RenderingBackend=OpenGL
 
 [Plugins]
+synapse-shutdownEnabled=true
 blurEnabled=true
 kzonesEnabled=true
 touchpointsEnabled=true

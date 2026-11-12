@@ -178,6 +178,36 @@ if [ -d "$skel_dir" ]; then
     chown -R root:root /root /etc/skel
 fi
 
+# Install the bundled Plasma widgets system-wide for the live session.
+if [ -d "/usr/local/share/synapse-installer/calamares/plasmoids" ]; then
+    install -d -m 0755 /usr/share/plasma/plasmoids
+    cp -a /usr/local/share/synapse-installer/calamares/plasmoids/. \
+        /usr/share/plasma/plasmoids/
+fi
+
+# Activate Synapse Shutdown in the live session through its KWin script and
+# per-session D-Bus service.
+if [ -d "/usr/local/share/synapse-installer/calamares/synapse-shutdown/kwin-script" ]; then
+    install -d -m 0755 /usr/share/kwin/scripts/synapse-shutdown
+    cp -a /usr/local/share/synapse-installer/calamares/synapse-shutdown/kwin-script/. \
+        /usr/share/kwin/scripts/synapse-shutdown/
+    install -d -m 0755 /etc/xdg/autostart
+    cat > /etc/xdg/autostart/synapse-shutdown.desktop <<'EOF_SHUTDOWN'
+[Desktop Entry]
+Type=Application
+Name=Synapse Shutdown Service
+Exec=/usr/bin/python3 /usr/local/share/synapse-installer/calamares/synapse-shutdown/main.py --dbus-service
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true
+EOF_SHUTDOWN
+    if grep -q '^\[Plugins\]' /etc/xdg/kwinrc; then
+        sed -i '/^\[Plugins\]/a synapse-shutdownEnabled=true' /etc/xdg/kwinrc
+    else
+        printf '\n[Plugins]\nsynapse-shutdownEnabled=true\n' >> /etc/xdg/kwinrc
+    fi
+fi
+
 # Copy themes globally so KDE Plasma defaults to Synapse theme and includes Glassy
 install -d -m 0755 /usr/share/plasma/look-and-feel /usr/share/plasma/desktoptheme /usr/share/icons
 for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-Light Glassy_Dark Glassy_Light Glassy-dark Glassy-Light; do
@@ -241,6 +271,14 @@ fi
 install -d -m 0755 /usr/share/wallpapers/Gnome
 for gnome_wall in "$skel_dir/.local/share/wallpapers/Gnome"/* "$source/skel-config/.local/share/wallpapers/Gnome"/*; do
     [ -f "$gnome_wall" ] && cp -n "$gnome_wall" /usr/share/wallpapers/Gnome/ 2>/dev/null || true
+done
+
+# Expose standalone look-and-feel wallpapers under their /usr/share/backgrounds
+# paths as well as in the user's wallpaper directory.
+for wallpaper_dir in "$skel_dir/.local/share/wallpapers" "$source/skel-config/.local/share/wallpapers"; do
+    for wallpaper in "$wallpaper_dir"/*.{jpg,jpeg,png}; do
+        [ -f "$wallpaper" ] && cp -n "$wallpaper" /usr/share/backgrounds/ 2>/dev/null || true
+    done
 done
 
 # Use the supplied asset for the panel launcher, start menu, os-release and system branding

@@ -1,14 +1,14 @@
 [General]
-ColorScheme=SynapseDark
+ColorScheme=BreezeDark
 Name=Synapse Dark
 widgetStyle=klassy
-LookAndFeelPackage=synapse
+LookAndFeelPackage=synapse-dark
 
 [Icons]
 Theme=breeze-dark
 
 [KDE]
-LookAndFeelPackage=synapse
+LookAndFeelPackage=synapse-dark
 widgetStyle=klassy
 AnimateMenu=true
 Font=Noto Sans,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0

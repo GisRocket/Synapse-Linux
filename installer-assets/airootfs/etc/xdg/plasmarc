@@ -4,7 +4,7 @@ defaultTheme=breeze-dark
 wallpaper=/usr/share/backgrounds/synapse-linux-dark.png
 
 [Colors]
-Colors=SynapseDark
+Colors=BreezeDark
 
 [General]
 Theme=breeze-dark

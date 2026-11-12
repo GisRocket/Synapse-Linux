@@ -133,6 +133,14 @@ var layout = {
             "applets": [
                 {
                     "config": {
+                        "/General": {
+                            "icon": "/usr/share/pixmaps/synapse-logo.svg"
+                        }
+                    },
+                    "plugin": "org.kde.plasma.kicker"
+                },
+                {
+                    "config": {
                     },
                     "plugin": "org.kde.plasma.marginsseparator"
                 },
@@ -144,6 +152,15 @@ var layout = {
                         }
                     },
                     "plugin": "org.kde.windowtitle"
+                },
+                {
+                    "config": {
+                        "/General": {
+                            "customButtonImage": "file:///usr/share/pixmaps/synapse-logo.svg",
+                            "useCustomButtonImage": "true"
+                        }
+                    },
+                    "plugin": "org.51n7.kMenu"
                 },
                 {
                     "config": {

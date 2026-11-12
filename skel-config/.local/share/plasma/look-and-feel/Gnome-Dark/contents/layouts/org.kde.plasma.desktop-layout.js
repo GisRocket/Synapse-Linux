@@ -48,6 +48,14 @@ var layout = {
             "applets": [
                 {
                     "config": {
+                        "/General": {
+                            "icon": "/usr/share/pixmaps/synapse-logo.svg"
+                        }
+                    },
+                    "plugin": "org.kde.plasma.kickoff"
+                },
+                {
+                    "config": {
                         "/ConfigDialog": {
                             "DialogHeight": "630",
                             "DialogWidth": "810"

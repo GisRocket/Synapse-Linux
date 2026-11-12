@@ -3262,7 +3262,7 @@ WindowOutlineThickness=1
 
 
 [Windeco Preset Synapse]
-ActiveTitleBarOpacity=71
+ActiveTitleBarOpacity=65
 AdjustBackgroundColorOnPoorContrastActive=true
 AdjustBackgroundColorOnPoorContrastInactive=true
 AnimationsEnabled=true
@@ -3324,7 +3324,7 @@ FullHeightButtonSpacingRight=4
 FullHeightButtonWidthMarginLeft=6
 FullHeightButtonWidthMarginRight=18
 IconSize=IconLargeMedium
-InactiveTitleBarOpacity=41
+InactiveTitleBarOpacity=60
 IntegratedRoundedRectangleBottomPadding=1.5
 KlassyDarkIconThemeInherits=breeze-dark
 KlassyIconThemeInherits=breeze

@@ -22,6 +22,7 @@ fi
 # 1. Deploy OOBE first-boot wizard
 CALAMARES_PAYLOAD=/usr/local/share/synapse-installer/calamares
 SHUTDOWN_SOURCE="$CALAMARES_PAYLOAD/synapse-shutdown"
+FIRST_USER=$(ls /home | grep -v "^root$" | head -n 1 || true)
 if [ -f "$SHUTDOWN_SOURCE/main.py" ]; then
     install -d -m 0755 /usr/lib/synapse-shutdown /usr/bin /usr/share/applications
     install -m 0755 "$SHUTDOWN_SOURCE/main.py" /usr/lib/synapse-shutdown/main.py
@@ -31,7 +32,7 @@ if [ -f "$SHUTDOWN_SOURCE/main.py" ]; then
     fi
     cat > /usr/bin/synapse-shutdown <<'EOF'
 #!/bin/sh
-exec /usr/bin/python /usr/lib/synapse-shutdown/main.py "$@"
+exec /usr/bin/python3 /usr/lib/synapse-shutdown/main.py "$@"
 EOF
     chmod 0755 /usr/bin/synapse-shutdown
     cat > /usr/share/applications/synapse-shutdown.desktop <<'EOF'
@@ -47,6 +48,40 @@ Terminal=false
 Categories=System;
 Keywords=shutdown;power;restart;sleep;hibernate;
 EOF
+fi
+
+# Install bundled Plasma widgets and activate Synapse Shutdown via KWin and D-Bus.
+if [ -d "$CALAMARES_PAYLOAD/plasmoids" ]; then
+    install -d -m 0755 /usr/share/plasma/plasmoids
+    cp -a "$CALAMARES_PAYLOAD/plasmoids/." /usr/share/plasma/plasmoids/
+fi
+if [ -d "$SHUTDOWN_SOURCE/kwin-script" ]; then
+    install -d -m 0755 /usr/share/kwin/scripts/synapse-shutdown
+    cp -a "$SHUTDOWN_SOURCE/kwin-script/." /usr/share/kwin/scripts/synapse-shutdown/
+    install -d -m 0755 /etc/xdg/autostart
+    cat > /etc/xdg/autostart/synapse-shutdown.desktop <<'EOF_SHUTDOWN'
+[Desktop Entry]
+Type=Application
+Name=Synapse Shutdown Service
+Exec=/usr/bin/synapse-shutdown --dbus-service
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true
+EOF_SHUTDOWN
+    for config in /etc/skel/.config/kwinrc /etc/xdg/kwinrc; do
+        if grep -q '^\[Plugins\]' "$config"; then
+            sed -i '/^\[Plugins\]/a synapse-shutdownEnabled=true' "$config"
+        else
+            printf '\n[Plugins]\nsynapse-shutdownEnabled=true\n' >> "$config"
+        fi
+    done
+    if [ -n "$FIRST_USER" ] && [ -f "/home/$FIRST_USER/.config/kwinrc" ]; then
+        if grep -q '^\[Plugins\]' "/home/$FIRST_USER/.config/kwinrc"; then
+            sed -i '/^\[Plugins\]/a synapse-shutdownEnabled=true' "/home/$FIRST_USER/.config/kwinrc"
+        else
+            printf '\n[Plugins]\nsynapse-shutdownEnabled=true\n' >> "/home/$FIRST_USER/.config/kwinrc"
+        fi
+    fi
 fi
 OOBE_SOURCE=/etc/calamares/oobe
 [ -f "$OOBE_SOURCE/synapse-oobe.py" ] || OOBE_SOURCE="$CALAMARES_PAYLOAD/oobe"
@@ -204,6 +239,18 @@ Font=Noto Sans,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
 HideUsers=false
 EOF
 
+# Hand the graphical boot to SDDM and automatically start the account created
+# by Calamares.
+if [ -n "$FIRST_USER" ]; then
+    cat > /etc/sddm.conf.d/autologin.conf <<EOF
+[Autologin]
+User=$FIRST_USER
+Session=plasma.desktop
+Relogin=false
+EOF
+fi
+systemctl set-default graphical.target 2>/dev/null || true
+
 # 6. Deploy wallpapers to system locations
 mkdir -p /usr/share/backgrounds
 if [ -f /etc/skel/.local/share/wallpapers/synapse-linux-dark.png ]; then
@@ -215,6 +262,13 @@ fi
 if [ -f /etc/skel/.local/share/wallpapers/SynapseLinux.png ]; then
     cp -n /etc/skel/.local/share/wallpapers/SynapseLinux.png /usr/share/backgrounds/SynapseLinux.png 2>/dev/null || true
 fi
+if [ -d /etc/skel/.local/share/wallpapers/Synapse ]; then
+    install -d -m 0755 /usr/share/wallpapers/Synapse
+    cp -rn /etc/skel/.local/share/wallpapers/Synapse/. /usr/share/wallpapers/Synapse/ 2>/dev/null || true
+fi
+for wallpaper in /etc/skel/.local/share/wallpapers/*.{jpg,jpeg,png}; do
+    [ -f "$wallpaper" ] && cp -n "$wallpaper" /usr/share/backgrounds/ 2>/dev/null || true
+done
 
 # 7. Deploy color schemes to system locations
 mkdir -p /usr/share/color-schemes
@@ -302,10 +356,10 @@ fi
 mkdir -p /etc/skel/.config /etc/xdg
 cat << 'EOF' > /etc/skel/.config/kdeglobals
 [General]
-ColorScheme=SynapseDark
+ColorScheme=BreezeDark
 Name=Synapse Dark
 widgetStyle=klassy
-LookAndFeelPackage=synapse
+LookAndFeelPackage=synapse-dark
 
 [Icons]
 Theme=breeze-dark
@@ -337,7 +391,7 @@ name=synapse
 wallpaper=/usr/share/backgrounds/synapse-linux-dark.png
 
 [Colors]
-Colors=SynapseDark
+Colors=BreezeDark
 
 [General]
 Theme=synapse
@@ -353,8 +407,8 @@ FrameCustomCornerRadius=8
 MenuOpacity=41
 
 [TitleBarOpacity]
-ActiveTitleBarOpacity=71
-InactiveTitleBarOpacity=41
+ActiveTitleBarOpacity=65
+InactiveTitleBarOpacity=60
 
 [Windeco]
 AnimationsSpeedRelativeSystem=4
@@ -496,7 +550,7 @@ fi
 # Copy global Plasma defaults to /etc/xdg
 cp -f /etc/skel/.config/kdeglobals /etc/xdg/kdeglobals 2>/dev/null || true
 cp -f /etc/skel/.config/plasmarc /etc/xdg/plasmarc 2>/dev/null || true
-printf 'synapse\n' > /etc/xdg/plasma-lookandfeeltheme
+printf 'synapse-dark\n' > /etc/xdg/plasma-lookandfeeltheme
 
 # 16. Configure GRUB splash screen and OS Prober for dual-boot
 if [ -f /etc/default/grub ]; then
@@ -505,11 +559,15 @@ if [ -f /etc/default/grub ]; then
     sed -i '/^GRUB_GFXMODE=/d' /etc/default/grub
     sed -i '/^GRUB_GFXPAYLOAD_LINUX=/d' /etc/default/grub
     sed -i '/^GRUB_DISABLE_OS_PROBER=/d' /etc/default/grub
-    cat << 'EOF' >> /etc/default/grub
+    GRUB_OS_PROBER="true"
+    if command -v os-prober >/dev/null 2>&1; then
+        GRUB_OS_PROBER="false"
+    fi
+    cat << EOF >> /etc/default/grub
 GRUB_BACKGROUND="/usr/share/backgrounds/synapse-linux-dark.png"
 GRUB_GFXMODE="auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
-GRUB_DISABLE_OS_PROBER="false"
+GRUB_DISABLE_OS_PROBER="$GRUB_OS_PROBER"
 EOF
     if command -v grub-mkconfig >/dev/null 2>&1 && [ -d /boot/grub ]; then
         echo "[Synapse Installer] Regenerating GRUB menu with splash screen and dual-boot OS detection..."
@@ -610,10 +668,14 @@ done
 # 21. Dual-boot configuration: enable GRUB os-prober and regenerate grub.cfg
 if [ -f /etc/default/grub ]; then
     echo "[Synapse Installer] Configuring dual-boot os-prober support in /etc/default/grub..."
+    GRUB_OS_PROBER="true"
+    if command -v os-prober >/dev/null 2>&1; then
+        GRUB_OS_PROBER="false"
+    fi
     if grep -q "^GRUB_DISABLE_OS_PROBER=" /etc/default/grub; then
-        sed -i 's/^GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/default/grub
+        sed -i "s/^GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=$GRUB_OS_PROBER/" /etc/default/grub
     else
-        echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
+        echo "GRUB_DISABLE_OS_PROBER=$GRUB_OS_PROBER" >> /etc/default/grub
     fi
     if grep -q "^GRUB_TIMEOUT=" /etc/default/grub; then
         sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' /etc/default/grub

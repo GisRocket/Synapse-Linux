@@ -51,6 +51,7 @@ discover
 dislocker
 dolphin
 dolphin-plugins
+drkonqi
 dosfstools
 easyeffects
 edk2-shell
@@ -321,7 +322,7 @@ plasma-welcome
 plasma-workspace
 plasma-workspace-wallpapers
 plasma6-applets-window-title
-plasma6-applets-optimus-gpu-switcher
+plasma6-applets-optimus-gpu-switcher-git
 plymouth
 polkit
 polkit-kde-agent

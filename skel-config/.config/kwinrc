@@ -27,6 +27,7 @@ Saturation=175
 Meta=false
 
 [Plugins]
+synapse-shutdownEnabled=true
 better_blur_dxEnabled=true
 blurEnabled=true
 fadedesktopEnabled=true

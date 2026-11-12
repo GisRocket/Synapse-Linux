@@ -7,8 +7,8 @@ FrameCustomCornerRadius=8
 MenuOpacity=41
 
 [TitleBarOpacity]
-ActiveTitleBarOpacity=71
-InactiveTitleBarOpacity=41
+ActiveTitleBarOpacity=65
+InactiveTitleBarOpacity=60
 
 [Windeco]
 AnimationsSpeedRelativeSystem=4
