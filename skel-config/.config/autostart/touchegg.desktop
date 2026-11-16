@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Touchégg
-Comment=Touchpad and touchscreen gesture recognizer
-Exec=touchegg
+Comment=Touchpad gesture fallback for Plasma X11 sessions
+Exec=sh -c '[ "$XDG_SESSION_TYPE" = "x11" ] && exec touchegg'
 Terminal=false
 Hidden=false
 NoDisplay=true

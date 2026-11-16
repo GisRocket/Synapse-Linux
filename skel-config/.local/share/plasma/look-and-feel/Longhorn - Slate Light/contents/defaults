@@ -21,4 +21,5 @@ library=org.kde.klassy
 theme=Klassy
 
 [plasmarc][Theme]
+wallpaper=/usr/share/wallpapers/Synapse-Legacy/longhorn-slate-light.png
 name=Blur-Glassy-Plasma-V-2

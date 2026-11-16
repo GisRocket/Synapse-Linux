@@ -239,7 +239,6 @@ libdca
 libdovi
 libfprint
 libheif
-libinput-gestures
 libjxl
 libkscreen
 libksysguard
@@ -462,3 +461,6 @@ zanshin
 zfs-dkms
 zfs-utils
 zram-generator
+grub-customizer
+inputactions-ctl
+inputactions-kwin

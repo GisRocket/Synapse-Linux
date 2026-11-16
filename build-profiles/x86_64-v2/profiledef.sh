@@ -20,7 +20,6 @@ file_permissions=(
   ["/usr/local/bin/synapse-installer"]="0:0:755"
   ["/usr/local/bin/synapse-run"]="0:0:755"
   ["/usr/local/bin/choose-mirror"]="0:0:755"
-  ["/usr/local/bin/synapse-select-cachyos-repo"]="0:0:755"
   ["/usr/local/sbin/synapse-zram-pressure"]="0:0:755"
   ["/usr/local/bin/synapse-control-center"]="0:0:755"
 )

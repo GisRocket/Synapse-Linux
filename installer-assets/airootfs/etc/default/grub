@@ -9,6 +9,8 @@ GRUB_CMDLINE_LINUX=""
 # Graphics and display
 GRUB_GFXMODE=auto
 GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_TERMINAL_INPUT=console
+GRUB_TERMINAL_OUTPUT="console gfxterm"
 
 # Dual-boot support: Enable os-prober to detect Windows / other Linux OSes
 GRUB_DISABLE_OS_PROBER=false

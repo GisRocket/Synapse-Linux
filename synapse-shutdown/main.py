@@ -5,15 +5,12 @@ from __future__ import annotations
 
 import os
 import platform
-import signal
-import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QLocale, QTimer, Slot
-from PySide6.QtDBus import QDBusConnection
+from PySide6.QtCore import QObject, QLocale, Slot
+from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -56,12 +53,8 @@ TEXTS = {
         "cancel": "Отказ",
         "demo_title": "Демо режим",
         "demo_message": "Избрано действие: {action}\nСистемата не е променена.",
-        "missing_qdbus_title": "Липсва qdbus",
-        "missing_qdbus": "Инсталирайте Qt 6 D-Bus инструмента (обикновено qdbus6), за да използвате Plasma интеграцията.",
         "action_failed": "KDE действието не бе изпълнено",
         "unknown_dbus_error": "Неизвестна D-Bus грешка.",
-        "error": "Грешка",
-        "action_error": "KDE действието не може да бъде изпълнено.\n{error}",
     },
     "en": {
         "switch_user": "Switch user",
@@ -75,12 +68,8 @@ TEXTS = {
         "cancel": "Cancel",
         "demo_title": "Demo mode",
         "demo_message": "Selected action: {action}\nThe system was not changed.",
-        "missing_qdbus_title": "qdbus is missing",
-        "missing_qdbus": "Install the Qt 6 D-Bus tool (usually qdbus6) to use Plasma integration.",
         "action_failed": "KDE action failed",
         "unknown_dbus_error": "Unknown D-Bus error.",
-        "error": "Error",
-        "action_error": "The KDE action could not be completed.\n{error}",
     },
 }
 
@@ -245,18 +234,17 @@ def run_action(key: str, parent: QWidget) -> None:
 
 
 def kde_call(service: str, path: str, method: str, parent: QWidget, *, system_bus: bool = False) -> None:
-    qdbus = next((shutil.which(name) for name in ("qdbus6", "qdbus-qt6", "qdbus") if shutil.which(name)), None)
-    if not qdbus:
-        QMessageBox.warning(parent, tr("missing_qdbus_title"), tr("missing_qdbus"))
+    bus = QDBusConnection.systemBus() if system_bus else QDBusConnection.sessionBus()
+    interface_name, method_name = method.rsplit(".", 1)
+    interface = QDBusInterface(service, path, interface_name, bus)
+    if not interface.isValid():
+        QMessageBox.warning(parent, tr("action_failed"), bus.lastError().message())
         return
-    args = (["--system"] if system_bus else []) + [service, path, method]
-    try:
-        result = subprocess.run([qdbus, *args], capture_output=True, text=True, timeout=8, check=False)
-        if result.returncode != 0:
-            detail = result.stderr.strip() or result.stdout.strip() or tr("unknown_dbus_error")
-            QMessageBox.warning(parent, tr("action_failed"), detail)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        QMessageBox.critical(parent, tr("error"), tr("action_error", error=str(exc)))
+
+    reply = interface.call(method_name)
+    if reply.type() == QDBusMessage.MessageType.ErrorMessage:
+        detail = reply.errorMessage() or tr("unknown_dbus_error")
+        QMessageBox.warning(parent, tr("action_failed"), detail)
 
 
 def main() -> int:
@@ -280,16 +268,9 @@ def main() -> int:
         if not bus.registerService(DBUS_SERVICE):
             # If started manually while the autostart daemon is already up,
             # forward the request to it and exit this duplicate process.
-            qdbus = next(
-                (shutil.which(name) for name in ("qdbus6", "qdbus-qt6", "qdbus") if shutil.which(name)),
-                None,
-            )
-            if qdbus:
-                subprocess.run(
-                    [qdbus, DBUS_SERVICE, DBUS_PATH, f"{DBUS_INTERFACE}.OpenDialog"],
-                    check=False,
-                    timeout=5,
-                )
+            interface = QDBusInterface(DBUS_SERVICE, DBUS_PATH, DBUS_INTERFACE, bus)
+            if interface.isValid():
+                interface.call("OpenDialog")
             return 0
 
         service = ShutdownService()

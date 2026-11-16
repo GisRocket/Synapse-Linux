@@ -1,25 +1,22 @@
-# Synapse Linux Run 🚀
+# Synapse Run
 
-The fast, lightweight Windows-like Run dialog (`Win+R`) from Synapse Linux written in PyQt6 for KDE Plasma / Linux desktop.
+Synapse Run is a PyQt6 command launcher for KDE Plasma. It supports command and
+path completion, recent command history, opening files and folders, and an
+optional elevated launch.
 
-## Features
-- **Window Shortcuts:** `cmd` -> Konsole, `taskmgr` -> System Monitor, `calc` -> KCalc, `notepad` -> KWrite.
-- **Auto-completion:** System binaries and filesystem path autocompletion with full `~` support.
-- **Multitasking:** Automatically opens folder paths in a new Dolphin window.
-- **Memory** Synapse-Run remembers your commands in txt file.
-- **Elevated Privileges:** Native `sudo` checkbox integration.
+## Install from this repository
 
-## Installation
-
-### Option 1: Direct Script Installation
-```bash
-git clone [https://github.com/GisRocket/Synapse-Linux.git](https://github.com/GisRocket/Synapse-Linux.git)
+```sh
+git clone https://github.com/GisRocket/Synapse-Linux.git
 cd Synapse-Linux/Synapse-Run
 chmod +x install.sh
 ./install.sh
+```
 
-### Option 2: Arch Linux (Local PKGBUILD)
-```bash
-    git clone [https://github.com/GisRocket/Synapse-Linux.git](https://github.com/GisRocket/Synapse-Linux.git)
-    cd Synapse-Linux/Synapse-Run
-    makepkg -si
+## Build an Arch package
+
+```sh
+makepkg -si
+```
+
+The launcher requires Python, PyQt6, Dolphin, and Konsole.

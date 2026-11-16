@@ -36,6 +36,65 @@ require_commands() {
     fi
 }
 
+# Report the highest x86-64 microarchitecture level exposed by the running
+# kernel. These flags reflect what the host (including a VM) can actually use.
+detect_x86_64_isa_level() {
+    local flags
+    if [ "$(uname -m)" != "x86_64" ]; then
+        printf 'n/a\n'
+        return 0
+    fi
+    flags="$(awk '/^flags[[:space:]]*:/ { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }' /proc/cpuinfo 2>/dev/null || true)"
+    local has_v2=1 has_v3=1 has_v4=1 flag
+    for flag in cx16 lahf_lm popcnt ssse3 sse4_1 sse4_2; do
+        [[ " ${flags} " == *" ${flag} "* ]] || has_v2=0
+    done
+    [[ " ${flags} " == *" pni "* || " ${flags} " == *" sse3 "* ]] || has_v2=0
+    for flag in avx avx2 bmi1 bmi2 f16c fma movbe xsave; do
+        [[ " ${flags} " == *" ${flag} "* ]] || has_v3=0
+    done
+    [[ " ${flags} " == *" abm "* || " ${flags} " == *" lzcnt "* ]] || has_v3=0
+    for flag in avx512f avx512bw avx512cd avx512dq avx512vl; do
+        [[ " ${flags} " == *" ${flag} "* ]] || has_v4=0
+    done
+    if ((has_v2 && has_v3 && has_v4)); then
+        printf 'v4\n'
+    elif ((has_v2 && has_v3)); then
+        printf 'v3\n'
+    elif ((has_v2)); then
+        printf 'v2\n'
+    else
+        printf 'baseline\n'
+    fi
+}
+
+report_host_isa_level() {
+    local level v2=no v3=no v4=no
+    level="$(detect_x86_64_isa_level)"
+    if [ "${level}" = "n/a" ]; then
+        echo "[INFO] x86-64 ISA на хоста: неприложимо ($(uname -m))."
+    else
+        [[ "${level}" =~ ^v[234]$ ]] && v2=yes
+        [[ "${level}" =~ ^v[34]$ ]] && v3=yes
+        [ "${level}" = "v4" ] && v4=yes
+        echo "[INFO] Проверка на x86-64 ISA: v2=${v2}, v3=${v3}, v4=${v4}; най-високо ниво: ${level}."
+    fi
+}
+
+require_host_isa_level() {
+    local target_level="$1" detected
+    detected="$(detect_x86_64_isa_level)"
+    if [ "${detected}" = "n/a" ]; then
+        echo "[ERROR] Целта ${target_level} изисква x86_64 build хост." >&2
+        return 1
+    fi
+    if [[ "${target_level}" = "v3" && ! "${detected}" =~ ^v[34]$ ]] || \
+       [[ "${target_level}" = "v2" && ! "${detected}" =~ ^v[234]$ ]]; then
+        echo "[ERROR] Целта x86-64-${target_level} изисква съвместим хост; открито е x86-64-${detected}." >&2
+        return 1
+    fi
+}
+
 show_usage() {
     printf 'Usage: %s [v3|v2|arm64|all] [-j N|--jobs N]\n' "${0##*/}"
     printf '       Default jobs: %s (override with --jobs or BUILD_JOBS)\n' "$BUILD_JOBS"
@@ -83,7 +142,8 @@ if [[ ! "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 
-require_commands sudo mountpoint findmnt python3 mktemp mkdir cp install sed awk df tar pacman
+require_commands sudo mountpoint findmnt python3 mktemp mkdir cp install sed awk df tar pacman xorriso
+report_host_isa_level
 
 # Propagate the requested concurrency to Make/CMake based AUR package builds.
 export MAKEFLAGS="-j${BUILD_JOBS}"
@@ -109,6 +169,10 @@ ensure_repository_mirrorlists() {
     local package_name
     local package_url
     local -a package_urls=()
+
+    # Chaotic-AUR publishes x86_64 packages and its mirrorlist must never be
+    # injected into the aarch64 profile. ARM builds use their own repositories.
+    [ "${target}" != "arm64" ] || return 0
 
     for mirrorlist in /etc/pacman.d/chaotic-mirrorlist; do
         [ -s "${mirrorlist}" ] || need_chaotic=1
@@ -168,9 +232,110 @@ ensure_repository_mirrorlists() {
 }
 
 ensure_host_build_dependencies() {
+    local target="${1:-}"
+    local -a packages=(archiso base-devel curl devtools git grub pacman-contrib pacman-mirrorlist vulkan-headers)
+    if [[ "${target}" = "arm64" || "${target}" = "aarch64" || "${target}" = "all" ]] && \
+       [ "$(uname -m)" = "x86_64" ]; then
+        packages+=(qemu-user-static qemu-user-static-binfmt)
+    fi
     echo "[INFO] Проверка и инсталиране на build зависимостите на хоста..."
-    sudo pacman -S --needed --noconfirm archiso base-devel curl git grub pacman-contrib pacman-mirrorlist vulkan-headers || return 1
+    sudo pacman -Syy --needed --noconfirm "${packages[@]}" || return 1
     require_commands curl git makepkg mkarchiso repo-add pacman-conf grub-install pacman-key
+}
+
+ensure_aarch64_qemu() {
+    local qemu_path registration
+    [ "$(uname -m)" = "x86_64" ] || return 0
+    require_commands qemu-aarch64-static systemctl modprobe grep || return 1
+    # Arch may expose the same static binary through both /usr/bin and
+    # /usr/sbin, while binfmt.d records the /usr/bin path. Compare the
+    # canonical path so PATH order does not make a valid registration fail.
+    qemu_path="$(readlink -f -- "$(command -v qemu-aarch64-static)")"
+    echo "[INFO] Настройване на QEMU user-mode и binfmt за ARM64..."
+    sudo modprobe binfmt_misc || return 1
+    sudo systemctl restart systemd-binfmt.service || return 1
+
+    registration="$(grep -lF "interpreter ${qemu_path}" /proc/sys/fs/binfmt_misc/qemu-aarch64* 2>/dev/null | head -n1 || true)"
+    if [ -z "${registration}" ] || ! grep -Eq '^flags:.*F' "${registration}"; then
+        echo "[ERROR] ARM64 binfmt handler не е регистриран с fix-binary (F); QEMU не може надеждно да работи в chroot." >&2
+        return 1
+    fi
+    echo "[INFO] ARM64 изпълнение през QEMU е активно (${qemu_path}; $(basename "${registration}"))."
+}
+
+# Build packages absent from the Arch Linux ARM repositories in an emulated
+# AArch64 root. makepkg and paru therefore see a native aarch64 environment.
+build_arm64_aur_packages() {
+    local profile_build="$1" root="${AUR_CACHE_DIR}/aarch64-buildroot"
+    local chroot_conf="${AUR_CACHE_DIR}/aarch64-pacman.conf"
+    local source_dir="${REAL_BASE_DIR}/paru" pkgdest repo_dir pkg
+    local -a missing=() packages=()
+    local dbpath="${AUR_CACHE_DIR}/aarch64-sync"
+    local run_id="$$"
+
+    require_commands pacstrap arch-chroot runuser || return 1
+    sed -E '/^[[:space:]]*CacheDir[[:space:]]*=/d' "${profile_build}/pacman.conf" > "${chroot_conf}"
+
+    mkdir -p "${dbpath}/sync"
+    sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sy --noconfirm || return 1
+    local available
+    available="$(sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sl | awk '{print $2}' | sort -u)" || return 1
+    while IFS= read -r pkg; do
+        [ -n "${pkg}" ] || continue
+        [[ " ${available} " == *" ${pkg} "* ]] || missing+=("${pkg}")
+    done < <(awk '!/^[[:space:]]*#/ && NF {print $1}' "${profile_build}/packages.aarch64")
+
+    # These are host build tooling or x86-only packages, not ARM ISO payload.
+    local filtered=()
+    for pkg in "${missing[@]}"; do
+        case "${pkg}" in archiso|nvidia-settings|wine-staging|paru-debug) continue ;; esac
+        filtered+=("${pkg}")
+    done
+    missing=("${filtered[@]}")
+    ((${#missing[@]})) || return 0
+
+    # Arch Linux ARM's official packages are signed by this key, but it is
+    # not always fully trusted by a fresh Arch host keyring. Verify and locally
+    # trust the published full fingerprint before pacstrap verifies packages.
+    sudo pacman-key --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+    sudo pacman-key --lsign-key 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+
+    if [ ! -f "${root}/.synapse-aarch64-bootstrap" ]; then
+        mkdir -p "${root}"
+        sudo pacstrap -C "${chroot_conf}" -M "${root}" base-devel git sudo || return 1
+        sudo touch "${root}/.synapse-aarch64-bootstrap"
+    fi
+    sudo install -m 0644 "${chroot_conf}" "${root}/etc/pacman.conf"
+    sudo arch-chroot "${root}" /usr/bin/pacman -Sy --noconfirm || return 1
+    if ! sudo arch-chroot "${root}" /usr/bin/id aurbuild >/dev/null 2>&1; then
+        sudo arch-chroot "${root}" /usr/bin/useradd -m -s /bin/bash aurbuild || return 1
+    fi
+    printf '%s\n' 'aurbuild ALL=(ALL) NOPASSWD: ALL' | sudo tee "${root}/etc/sudoers.d/90-aurbuild" >/dev/null
+    sudo chmod 0440 "${root}/etc/sudoers.d/90-aurbuild"
+
+    sudo install -d "${root}/home/aurbuild/paru" "${root}/var/cache/synapse-aur/${run_id}"
+    sudo install -m 0644 "${source_dir}/PKGBUILD" "${root}/home/aurbuild/paru/PKGBUILD" || return 1
+    sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild \
+        /home/aurbuild/paru "/var/cache/synapse-aur/${run_id}" || return 1
+    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+        HOME=/home/aurbuild PKGDEST="/var/cache/synapse-aur/${run_id}" \
+        /usr/bin/bash -lc 'cd /home/aurbuild/paru && makepkg --syncdeps --noconfirm' || return 1
+    pkgdest="/var/cache/synapse-aur/${run_id}"
+    sudo arch-chroot "${root}" /usr/bin/bash -lc \
+        "pacman -U --noconfirm \"${pkgdest}\"/paru-*-aarch64.pkg.tar.*" || return 1
+
+    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+        HOME=/home/aurbuild PKGDEST="${pkgdest}" /usr/bin/paru \
+        -S --needed --noconfirm --skipreview "${missing[@]}" || return 1
+
+    repo_dir="${profile_build}/local-repo"
+    mkdir -p "${repo_dir}"
+    sudo find "${root}${pkgdest}" -maxdepth 1 -type f -name '*-aarch64.pkg.tar.*' -exec cp -f '{}' "${repo_dir}/" \; || return 1
+    mapfile -t packages < <(find "${repo_dir}" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' -print)
+    ((${#packages[@]})) || { echo "[ERROR] AUR helper-ът не генерира ARM64 пакети." >&2; return 1; }
+    repo-add "${repo_dir}/local-repo.db.tar.gz" "${packages[@]}" || return 1
+    ensure_symlink local-repo.db.tar.gz "${repo_dir}/local-repo.db"
+    printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file://%s\n' "${repo_dir}" >> "${profile_build}/pacman.conf"
 }
 
 # mkarchiso may leave mounts under either the bind-mount alias or the real
@@ -242,9 +407,18 @@ fi
 ) &
 SUDO_KEEPALIVE_PID=$!
 
-if ! ensure_host_build_dependencies; then
+if ! ensure_host_build_dependencies "${TARGET}"; then
     echo "[ERROR] Не успях да подготвя пакетните зависимости на build хоста." >&2
     exit 1
+fi
+
+if [[ "${TARGET}" = "arm64" || "${TARGET}" = "aarch64" || "${TARGET}" = "all" ]] && \
+   [ "$(uname -m)" = "x86_64" ]; then
+    if ! ensure_aarch64_qemu; then
+        echo "[ERROR] Не успях да активирам ARM64 изпълнението през QEMU/binfmt." >&2
+        exit 1
+    fi
+    echo "[WARNING] Крос-компилацията с archiso и QEMU е експериментална; archiso не гарантира cross-architecture builds."
 fi
 
 case "${TARGET}" in
@@ -317,6 +491,39 @@ setup_profile_config() {
             ;;
     esac
 
+    # Keep Calamares' explicit GRUB kernel paths aligned with the kernel
+    # package selected for each ISO profile. The modules payload is copied
+    # before this function runs, so update that exact payload file here.
+    local bootloader_config="${profile_build}/airootfs/usr/local/share/synapse-installer/calamares/modules/bootloader.conf"
+    if [ -f "${bootloader_config}" ]; then
+        case "${target}" in
+            x86_64-v3)
+                sed -i \
+                    -e 's#^kernel: .*#kernel: "/vmlinuz-linux-cachyos"#' \
+                    -e 's#^img: .*#img: "/initramfs-linux-cachyos.img"#' \
+                    -e 's#^fallback: .*#fallback: "/initramfs-linux-cachyos-fallback.img"#' \
+                    "${bootloader_config}"
+                ;;
+            x86_64-v2)
+                sed -i \
+                    -e 's#^kernel: .*#kernel: "/vmlinuz-linux-zen"#' \
+                    -e 's#^img: .*#img: "/initramfs-linux-zen.img"#' \
+                    -e 's#^fallback: .*#fallback: "/initramfs-linux-zen-fallback.img"#' \
+                    "${bootloader_config}"
+                ;;
+            arm64)
+                sed -i \
+                    -e 's#^kernel: .*#kernel: "/vmlinuz-linux"#' \
+                    -e 's#^img: .*#img: "/initramfs-linux.img"#' \
+                    -e 's#^fallback: .*#fallback: "/initramfs-linux-fallback.img"#' \
+                    "${bootloader_config}"
+                ;;
+        esac
+    else
+        echo "[ERROR] Calamares bootloader config is missing from ${target} payload." >&2
+        return 1
+    fi
+
     # 1.5. Локален репозиторий за допълнителни пакети от AUR
     if [ "${target}" = "x86_64-v3" ] || [ "${target}" = "x86_64-v2" ]; then
         local local_repo="${profile_build}/local-repo"
@@ -325,17 +532,17 @@ setup_profile_config() {
         # Build or fetch Calamares package according to CALAMARES_SOURCE (auto/precompiled/aur)
         local calamares_source="${CALAMARES_SOURCE:-auto}"
         if [ "${calamares_source}" = "precompiled" ]; then
-            fetch_precompiled_calamares "${target}" "${local_repo}"
+            fetch_precompiled_calamares "${target}" "${local_repo}" "${profile_build}/pacman.conf"
         else
             if command -v makepkg >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
                 if ! build_cached_aur_package calamares-git 'calamares-git-*.pkg.tar.*' "${target}"; then
                     echo "[WARNING] Компилирането на Calamares от AUR се провали. Изтегляне на прекомпилиран пакет..."
-                    fetch_precompiled_calamares "${target}" "${local_repo}"
+                    fetch_precompiled_calamares "${target}" "${local_repo}" "${profile_build}/pacman.conf"
                 else
                     cp -a "${AUR_CACHE_DIR}/packages/${target}/calamares-git/"calamares-git-*.pkg.tar.* "${local_repo}/" 2>/dev/null || true
                 fi
             else
-                fetch_precompiled_calamares "${target}" "${local_repo}"
+                fetch_precompiled_calamares "${target}" "${local_repo}" "${profile_build}/pacman.conf"
             fi
         fi
 
@@ -345,13 +552,58 @@ setup_profile_config() {
             cp -a "${AUR_CACHE_DIR}/packages/${target}/kwin-scripts-kzones/"kwin-scripts-kzones-*.pkg.tar.* "${local_repo}/" 2>/dev/null || true
         fi
 
-        # kernel-manager from AUR.  Build it for both x86 profiles so the
-        # binary is linked against the libalpm ABI shipped in this ISO.
-        # The repository package may still reference the removed
-        # alpm_pkg_get_installed_db() symbol while libalpm is already .16.
-        if { [ "${target}" = "x86_64-v2" ] || [ "${target}" = "x86_64-v3" ]; } && command -v makepkg >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
-            build_cached_aur_package kernel-manager 'kernel-manager-*.pkg.tar.*' "${target}" 2>/dev/null || true
-            cp -a "${AUR_CACHE_DIR}/packages/${target}/kernel-manager/"kernel-manager-*.pkg.tar.* "${local_repo}/" 2>/dev/null || true
+        # GRUB Customizer is the graphical boot-menu editor. InputActions
+        # provides configurable touchpad gestures inside the Plasma Wayland
+        # compositor; its KWin plugin must be rebuilt for the shipped KWin.
+        if command -v makepkg >/dev/null 2>&1 && command -v git >/dev/null 2>&1; then
+            build_cached_aur_package grub-customizer 'grub-customizer-*.pkg.tar.*' "${target}" || {
+                echo "[ERROR] Неуспешно компилиране на GRUB Customizer." >&2
+                return 1
+            }
+            cp -a "${AUR_CACHE_DIR}/packages/${target}/grub-customizer/"grub-customizer-*.pkg.tar.* "${local_repo}/"
+
+            build_cached_aur_package inputactions-ctl 'inputactions-ctl-*.pkg.tar.*' "${target}" || {
+                echo "[ERROR] Неуспешно компилиране на InputActions control tool." >&2
+                return 1
+            }
+            cp -a "${AUR_CACHE_DIR}/packages/${target}/inputactions-ctl/"inputactions-ctl-*.pkg.tar.* "${local_repo}/"
+
+            # inputactions-kwin depends on the AUR-built inputactions-ctl;
+            # package both into the ISO's local repository for resolution.
+            # Refresh and rebuild this binary each time because KWin's C++ ABI
+            # is not stable across compositor updates.
+            local inputactions_src="${AUR_CACHE_DIR}/sources/inputactions-kwin"
+            if [ -d "${inputactions_src}/.git" ]; then
+                git -C "${inputactions_src}" pull --ff-only || return 1
+            fi
+            rm -f "${AUR_CACHE_DIR}/packages/${target}/inputactions-kwin/"inputactions-kwin-*.pkg.tar.*
+            build_cached_aur_package inputactions-kwin 'inputactions-kwin-*.pkg.tar.*' "${target}" 1 || {
+                echo "[ERROR] Неуспешно компилиране на InputActions за KWin." >&2
+                return 1
+            }
+            cp -a "${AUR_CACHE_DIR}/packages/${target}/inputactions-kwin/"inputactions-kwin-*.pkg.tar.* "${local_repo}/"
+        else
+            echo "[ERROR] makepkg и git са нужни за GRUB Customizer и InputActions." >&2
+            return 1
+        fi
+
+        # Floorp is not present in the v2 Arch/Chaotic package databases.
+        # Build its upstream AUR binary package and expose it in local-repo.
+        if [ "${target}" = "x86_64-v2" ]; then
+            build_cached_aur_package floorp-bin 'floorp-bin-*.pkg.tar.*' "${target}" || {
+                echo "[ERROR] Неуспешно компилиране на задължителния AUR пакет floorp-bin." >&2
+                return 1
+            }
+            cp -a "${AUR_CACHE_DIR}/packages/${target}/floorp-bin/"floorp-bin-*.pkg.tar.* "${local_repo}/"
+        fi
+
+        # Let the AUR helper resolve Pamac's complete dependency tree, build
+        # both packages, and keep all build dependencies inside the chroot.
+        if [ "${target}" = "x86_64-v2" ]; then
+            build_pamac_with_aur_helper "${target}" "${local_repo}" "${profile_build}/pacman.conf" || {
+                echo "[ERROR] AUR helper-ът не успя да компилира Pamac или да управлява зависимостите му." >&2
+                return 1
+            }
         fi
 
         # Build packages that used to be copied as precompiled Git LFS
@@ -436,15 +688,69 @@ setup_profile_config() {
     fi
 }
 
+# mkarchiso can return a plausible output path even if an ISO was truncated
+# after its El Torito catalog was written. Check that every BIOS/UEFI boot
+# image described by the catalog is physically present before reporting a
+# successful build.
+validate_iso_boot_images() {
+    local image="$1"
+    local report image_size
+
+    if [ ! -s "${image}" ]; then
+        echo "[ERROR] ISO файлът липсва или е празен: ${image}" >&2
+        return 1
+    fi
+    image_size="$(stat -c '%s' -- "${image}")"
+    if ! report="$(xorriso -indev "${image}" -report_el_torito plain 2>&1)"; then
+        echo "[ERROR] Не мога да прочета boot каталога на ISO: ${image}" >&2
+        printf '%s\n' "${report}" >&2
+        return 1
+    fi
+
+    python3 - "${image}" "${image_size}" "${report}" <<'PY'
+import sys
+
+image, image_size, report = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+entries = {}
+for line in report.splitlines():
+    fields = line.split()
+    if len(fields) >= 13 and fields[:4] == ["El", "Torito", "boot", "img"] and fields[6] in {"BIOS", "UEFI"}:
+        platform = fields[6]
+        load_size_512 = int(fields[11])
+        start_lba = int(fields[12])
+        end_byte = start_lba * 2048 + load_size_512 * 512
+        entries[platform] = max(entries.get(platform, 0), end_byte)
+
+missing = {"BIOS", "UEFI"} - entries.keys()
+if missing:
+    print(f"[ERROR] {image}: липсва boot запис за {', '.join(sorted(missing))}.", file=sys.stderr)
+    sys.exit(1)
+
+invalid = {platform: end for platform, end in entries.items() if end > image_size}
+if invalid:
+    for platform, end in sorted(invalid.items()):
+        print(
+            f"[ERROR] {image}: {platform} boot образът свършва на байт {end}, "
+            f"а ISO файлът е само {image_size} байта.",
+            file=sys.stderr,
+        )
+    sys.exit(1)
+
+print(f"[INFO] Проверени BIOS и UEFI boot записи в {image}.")
+PY
+}
+
 fetch_precompiled_calamares() {
     local target="$1"
     local local_repo="$2"
+    local pacman_conf="${3:-/etc/pacman.conf}"
     echo "[INFO] Изтегляне на прекомпилиран Calamares пакет за ${target}..."
     local cal_tmp
     cal_tmp=$(sudo mktemp -d)
     sudo chmod 777 "${cal_tmp}"
-    if sudo pacman -Sw --noconfirm --cachedir "${cal_tmp}" cachyos-calamares 2>/dev/null || \
-       sudo pacman -Sw --noconfirm --cachedir "${cal_tmp}" calamares 2>/dev/null; then
+    if { [ "${target}" = "x86_64-v3" ] && \
+         sudo pacman --config "${pacman_conf}" -Sw --noconfirm --cachedir "${cal_tmp}" cachyos-calamares 2>/dev/null; } || \
+       sudo pacman --config "${pacman_conf}" -Sw --noconfirm --cachedir "${cal_tmp}" calamares 2>/dev/null; then
         for pkg in "${cal_tmp}"/*.pkg.tar.*; do
             [ -f "$pkg" ] || continue
             [[ "$pkg" == *.sig ]] && continue
@@ -457,6 +763,63 @@ fetch_precompiled_calamares() {
     sudo rm -rf "${cal_tmp}"
 }
 
+build_pamac_with_aur_helper() {
+    local target_arch="$1"
+    local local_repo="$2"
+    local pacman_conf="$3"
+    local helper_build_dir="${AUR_CACHE_DIR}/pamac-chroot"
+    local helper_pacman_conf="${AUR_CACHE_DIR}/pamac-pacman.conf"
+    local package_file
+    local -a local_packages=()
+
+    if ! command -v paru >/dev/null 2>&1 || ! command -v mkarchroot >/dev/null 2>&1 || \
+       ! command -v makechrootpkg >/dev/null 2>&1; then
+        echo "[ERROR] За Pamac chroot build са необходими paru и devtools (mkarchroot, makechrootpkg)." >&2
+        return 1
+    fi
+
+    mkdir -p "${helper_build_dir}"
+    cp -f "${pacman_conf}" "${helper_pacman_conf}"
+    if ! grep -q '^\[local-repo\]$' "${helper_pacman_conf}"; then
+        printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file://%s\n' \
+            "${local_repo}" >> "${helper_pacman_conf}"
+    fi
+
+    # paru's chroot mode uses devtools and requires its output repo to be
+    # declared in pacman.conf. Seed/update that repo with packages already
+    # assembled for this ISO before building Pamac into it.
+    for package_file in "${local_repo}"/*.pkg.tar.*; do
+        [ -f "${package_file}" ] || continue
+        [[ "${package_file}" == *.sig ]] && continue
+        local_packages+=("${package_file}")
+    done
+    if ((${#local_packages[@]})); then
+        repo-add "${local_repo}/local-repo.db.tar.gz" "${local_packages[@]}" || return 1
+        ensure_symlink local-repo.db.tar.gz "${local_repo}/local-repo.db"
+    fi
+
+    echo "[INFO] Изтегляне на libpamac-aur и pamac-aur от AUR и компилиране чрез paru в devtools chroot..."
+    paru --config "${helper_pacman_conf}" -Syy --mode=aur --noconfirm --skipreview \
+        --rebuild=all --redownload=all --localrepo=local-repo \
+        --chroot="${helper_build_dir}" libpamac-aur pamac-aur || return 1
+
+    for package_file in "${local_repo}"/libpamac-aur-*.pkg.tar.*; do
+        [ -f "${package_file}" ] || continue
+        [[ "${package_file}" == *.sig ]] && continue
+        mkdir -p "${AUR_CACHE_DIR}/packages/${target_arch}/libpamac-aur"
+        cp -a "${package_file}" "${AUR_CACHE_DIR}/packages/${target_arch}/libpamac-aur/"
+    done
+    for package_file in "${local_repo}"/pamac-aur-*.pkg.tar.*; do
+        [ -f "${package_file}" ] || continue
+        [[ "${package_file}" == *.sig ]] && continue
+        mkdir -p "${AUR_CACHE_DIR}/packages/${target_arch}/pamac-aur"
+        cp -a "${package_file}" "${AUR_CACHE_DIR}/packages/${target_arch}/pamac-aur/"
+    done
+
+    compgen -G "${AUR_CACHE_DIR}/packages/${target_arch}/libpamac-aur/libpamac-aur-*.pkg.tar.*" >/dev/null && \
+        compgen -G "${AUR_CACHE_DIR}/packages/${target_arch}/pamac-aur/pamac-aur-*.pkg.tar.*" >/dev/null
+}
+
 build_cached_aur_package() {
     local aur_name="$1"
     local package_glob="$2"
@@ -466,26 +829,49 @@ build_cached_aur_package() {
     local cache_packages="${AUR_CACHE_DIR}/packages/${target_arch}/${aur_name}"
 
     mkdir -p "${cache_packages}"
-    # kernel-manager is intentionally rebuilt every time: a cached package
-    # can have been produced before the libalpm ABI fix below.
-    if [ "${aur_name}" = "kernel-manager" ] || ! compgen -G "${cache_packages}/${package_glob}" >/dev/null; then
+    if [ ! -d "${cache_source}/.git" ] || \
+       ! compgen -G "${cache_packages}/${package_glob}" >/dev/null; then
         mkdir -p "${AUR_CACHE_DIR}/sources"
         if [ ! -d "${cache_source}/.git" ]; then
             git clone --depth=1 "https://aur.archlinux.org/${aur_name}.git" "${cache_source}"
         fi
 
-        # libalpm 16 removed alpm_pkg_get_installed_db().  CachyOS's current
-        # kernel-manager source still conditionally uses it when the symbol
-        # is declared by the header, which can produce a broken binary when
-        # headers and library are from different snapshots.  Use the stable
-        # database accessor and obtain its name explicitly.
-        if [ "${aur_name}" = "kernel-manager" ]; then
-            # Older CachyOS snapshots have this file; current kernel-manager
-            # releases are rebranded and no longer contain that code path.
-            if [ -f "${cache_source}/src/kernel.cpp" ]; then
-                sed -i 's/const char\* pkg_installed_db = alpm_pkg_get_installed_db(local_pkg);/const char* pkg_installed_db = alpm_db_get_name(alpm_pkg_get_db(local_pkg));/' \
-                    "${cache_source}/src/kernel.cpp"
-            fi
+        # makepkg --syncdeps invokes sudo from inside makepkg. On systems
+        # using a per-parent sudo timestamp that is a different ticket from
+        # the one authenticated by this script, so it can unexpectedly prompt
+        # (or time out in a non-interactive build). Resolve dependencies here,
+        # from the main build process, while its one sudo ticket is active.
+        local -a aur_sync_deps=()
+        local aur_srcinfo
+        aur_srcinfo="$(cd "${cache_source}" && makepkg --printsrcinfo)" || return 1
+        mapfile -t aur_sync_deps < <(
+            printf '%s\n' "${aur_srcinfo}" | awk -v build_only="${skip_runtime_deps}" '
+                $1 == "pkgname" { provided[$3] = 1 }
+                $1 == "depends" || $1 == "makedepends" || $1 == "checkdepends" {
+                    if (build_only == "1" && $1 == "depends") next
+                    dependency = $3
+                    sub(/[<=>].*$/, "", dependency)
+                    if (dependency != "") dependencies[dependency] = 1
+                }
+                END {
+                    for (dependency in dependencies)
+                        if (!(dependency in provided)) print dependency
+                }
+            ' | sort -u
+        )
+        if [ "${#aur_sync_deps[@]}" -gt 0 ]; then
+            echo "[INFO] Инсталиране на зависимостите за ${aur_name} чрез sudo от build скрипта..."
+            sudo pacman -S --needed --noconfirm "${aur_sync_deps[@]}" || return 1
+        fi
+
+        # The AUR release uses ki18n_wrap_ui() to generate ui_kcm.h, but
+        # does not declare that kcm.cpp depends on the generated header.
+        # Under a highly parallel makepkg build the C++ compile can start
+        # while the header is still empty, producing misleading missing-Ui
+        # and missing-Qt-widget errors. Make the generated-header dependency
+        # explicit in the package recipe before its source is configured.
+        if [ "${aur_name}" = "inputactions-kwin" ] && ! grep -Fq 'OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/ui_kcm.h"' "${cache_source}/PKGBUILD"; then
+            sed -i '/^  cmake "${cmake_options\[@\]}"$/i\  sed -i '\''/ki18n_wrap_ui(inputactions_kwin_kcm_SRCS kcm.ui)/a set_source_files_properties(kcm.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/ui_kcm.h")'\'' "$srcdir/src/kcm/CMakeLists.txt"' "${cache_source}/PKGBUILD"
         fi
         echo "[INFO] Компилиране на AUR пакет ${aur_name} за ${target_arch}..."
 
@@ -502,16 +888,20 @@ build_cached_aur_package() {
                 ;;
         esac
 
-        local -a makepkg_args=(-f --noconfirm)
-        # The widget's runtime dependencies are collected into the ISO's
-        # local repo. In particular, envycontrol is AUR-only and cannot be
-        # installed by the host pacman during makepkg --syncdeps.
-        if [ "${skip_runtime_deps}" = "1" ]; then
-            makepkg_args+=(--nodeps)
-        else
-            makepkg_args+=(--syncdeps)
-        fi
-        (cd "${cache_source}" && MAKEFLAGS="${MAKEFLAGS}" CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL}" makepkg "${makepkg_args[@]}") || return 1
+        # Dependencies were resolved above through pacman. Skip makepkg's
+        # second dependency transaction: it cannot resolve split-package
+        # dependencies (for example klassy-qt5 -> klassy) until the package
+        # being built has been installed, and would invoke sudo again. This
+        # only skips host-side dependency installation: all split package
+        # outputs are copied into local-repo and installed in the ISO build.
+        # Packages with skip_runtime_deps intentionally leave AUR-only runtime
+        # dependencies for the ISO's local repository as before.
+        local -a makepkg_args=(-f --noconfirm --nodeps)
+        (cd "${cache_source}" && MAKEFLAGS="${MAKEFLAGS}" CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL}" makepkg "${makepkg_args[@]}") || {
+            export CFLAGS="${old_cflags}"
+            export CXXFLAGS="${old_cxxflags}"
+            return 1
+        }
 
         export CFLAGS="${old_cflags}"
         export CXXFLAGS="${old_cxxflags}"
@@ -521,6 +911,10 @@ build_cached_aur_package() {
     fi
 }
 
+build_x86_64_v3() { build_target "x86_64-v3"; }
+build_x86_64_v2() { build_target "x86_64-v2"; }
+build_arm64() { build_target "arm64"; }
+
 build_target() {
     local target="$1"
     local profile_dir="${BASE_DIR}/build-profiles/${target}"
@@ -528,20 +922,26 @@ build_target() {
     local out_dir="${OUT_DIR}"
     local profile_build
     local work_arch
+    local iso_path
 
     if [ ! -d "${profile_dir}" ]; then
         echo "[ERROR] Не е намерена директория за профила: ${profile_dir}"
         exit 1
     fi
 
-    if [ "${target}" = "arm64" ] && [ "$(uname -m)" != "aarch64" ]; then
-        echo "[ERROR] ARM64 образът трябва да се изгражда на aarch64 машина/VM."
-        exit 1
-    fi
-
     case "${target}" in
         arm64) work_arch="aarch64" ;;
         *)     work_arch="x86_64" ;;
+    esac
+
+    if [ "${target}" = "arm64" ] && [[ "$(uname -m)" != "x86_64" && "$(uname -m)" != "aarch64" ]]; then
+        echo "[ERROR] ARM64 build се поддържа само на aarch64 или x86_64 с QEMU user-mode." >&2
+        return 1
+    fi
+
+    case "${target}" in
+        x86_64-v3) require_host_isa_level v3 || return 1 ;;
+        x86_64-v2) require_host_isa_level v2 || return 1 ;;
     esac
 
     local host_arch
@@ -555,7 +955,7 @@ build_target() {
     if [ "${host_arch}" = "${work_arch}" ]; then
         echo "  Режим на работа: Нативен systemd-nspawn (${host_arch} = ${work_arch}) [Без QEMU емулация - висок пърформанс]"
     else
-        echo "  Режим на работа: Крос-емулация с QEMU (${host_arch} -> ${work_arch})"
+        echo "  Режим на работа: ARM64 cross-build чрез QEMU/binfmt (${host_arch} -> ${work_arch})"
     fi
     echo "============================================================"
 
@@ -579,22 +979,66 @@ build_target() {
     mkdir -p "${profile_build}"
     cp -a "${profile_dir}/." "${profile_build}/"
 
+    # Keep mkarchiso's package cache outside the disposable work directory so
+    # interrupted downloads can resume on the next build attempt.
+    if [ -f "${profile_build}/pacman.conf" ]; then
+        local build_pkg_cache="${AUR_CACHE_DIR}/pacman-cache/${target}"
+        mkdir -p "${build_pkg_cache}"
+        if grep -Eq '^[[:space:]]*CacheDir[[:space:]]*=' "${profile_build}/pacman.conf"; then
+            sed -i -E "s#^[[:space:]]*CacheDir[[:space:]]*=.*#CacheDir = ${build_pkg_cache}#" \
+                "${profile_build}/pacman.conf"
+        else
+            sed -i "/^\[options\]/a CacheDir = ${build_pkg_cache}" \
+                "${profile_build}/pacman.conf"
+        fi
+
+        # Large desktop images pull several gigabytes, and pacman's default
+        # low-speed cutoff can reject healthy but slow mirrors mid-download.
+        # Keep parallelism modest so one congested mirror doesn't stall many
+        # package transfers at once.
+        if grep -Eq '^[[:space:]]*ParallelDownloads[[:space:]]*=' "${profile_build}/pacman.conf"; then
+            sed -i -E 's/^[[:space:]]*ParallelDownloads[[:space:]]*=.*/ParallelDownloads = 2/' \
+                "${profile_build}/pacman.conf"
+        else
+            sed -i '/^\[options\]/a ParallelDownloads = 2' "${profile_build}/pacman.conf"
+        fi
+        if ! grep -Eq '^[[:space:]]*DisableDownloadTimeout([[:space:]]|$)' "${profile_build}/pacman.conf"; then
+            sed -i '/^\[options\]/a DisableDownloadTimeout' "${profile_build}/pacman.conf"
+        fi
+    fi
+
+    if [ "${target}" = "arm64" ] && [ "${host_arch}" = "x86_64" ]; then
+        build_arm64_aur_packages "${profile_build}" || {
+            echo "[ERROR] Неуспешно изграждане на липсващите ARM64 AUR пакети през QEMU." >&2
+            return 1
+        }
+    fi
+
     if [ -f "${profile_build}/pacman.conf" ] && \
        ! pacman-conf --config "${profile_build}/pacman.conf" --repo-list >/dev/null; then
         echo "[ERROR] Хранилищата в pacman.conf не могат да се заредят. Провери mirrorlist зависимостите на build хоста." >&2
         return 1
     fi
 
-    # CachyOS's `calamares` package resolves to `cachyos-calamares`, which owns
-    # /etc/calamares. Never pre-populate that path in a profile: pacman then
-    # aborts the ISO build with a conflicting-files transaction error. Synapse
-    # keeps its configuration in a private payload and customize_airootfs.sh
-    # overlays it only after the package has been installed.
+    # CachyOS's `calamares` package resolves to `cachyos-calamares` in v3,
+    # which owns /etc/calamares. Never pre-populate that path in either x86
+    # profile: pacman then aborts with a conflicting-files transaction error.
+    # Synapse keeps its configuration in a private payload and overlays it
+    # after the package has been installed.
     rm -rf "${profile_build}/airootfs/etc/calamares"
 
     if [ "${target}" = "x86_64-v3" ] || [ "${target}" = "x86_64-v2" ] || [ "${target}" = "arm64" ]; then
         mkdir -p "${profile_build}/airootfs"
         [ -d "${BASE_DIR}/installer-assets/airootfs" ] && cp -a "${BASE_DIR}/installer-assets/airootfs/." "${profile_build}/airootfs/"
+
+        if [ "${target}" = "x86_64-v2" ]; then
+            # The compatibility ISO is Arch/Chaotic only. Strip the CachyOS
+            # repo selector and identify the base system as Arch-derived.
+            rm -f "${profile_build}/airootfs/usr/local/bin/synapse-select-cachyos-repo"
+            if [ -f "${profile_build}/airootfs/etc/os-release" ]; then
+                sed -i 's/^ID_LIKE=.*/ID_LIKE="arch"/' "${profile_build}/airootfs/etc/os-release"
+            fi
+        fi
 
         # Deploy installer assets (branding, modules, scripts, skel-config) to payload location
         local payload_dir="${profile_build}/airootfs/usr/local/share/synapse-installer/calamares"
@@ -618,18 +1062,48 @@ build_target() {
         else
             git -C "${plasmoid_cache}/kMenu" pull --ff-only
         fi
+        if [ ! -d "${plasmoid_cache}/Plasma-AppBay/.git" ]; then
+            git clone --depth 1 https://github.com/zayronxio/Plasma-AppBay.git \
+                "${plasmoid_cache}/Plasma-AppBay"
+        else
+            git -C "${plasmoid_cache}/Plasma-AppBay" pull --ff-only
+        fi
+        if [ ! -d "${plasmoid_cache}/plasma-drawer/.git" ]; then
+            git clone --depth 1 https://github.com/p-connor/plasma-drawer.git \
+                "${plasmoid_cache}/plasma-drawer"
+        else
+            git -C "${plasmoid_cache}/plasma-drawer" pull --ff-only
+        fi
         mkdir -p "${payload_dir}/plasmoids/launchpadPlasma" \
                  "${payload_dir}/plasmoids/org.51n7.kMenu" \
+                 "${payload_dir}/plasmoids/Plasma.AppBay" \
+                 "${payload_dir}/plasmoids/p-connor.plasma-drawer" \
                  "${profile_build}/airootfs/usr/share/plasma/plasmoids/launchpadPlasma" \
-                 "${profile_build}/airootfs/usr/share/plasma/plasmoids/org.51n7.kMenu"
+                 "${profile_build}/airootfs/usr/share/plasma/plasmoids/org.51n7.kMenu" \
+                 "${profile_build}/airootfs/usr/share/plasma/plasmoids/Plasma.AppBay" \
+                 "${profile_build}/airootfs/usr/share/plasma/plasmoids/p-connor.plasma-drawer"
         cp -a "${plasmoid_cache}/launchpad-plasma/package/." \
             "${payload_dir}/plasmoids/launchpadPlasma/"
         cp -a "${plasmoid_cache}/kMenu/package/." \
             "${payload_dir}/plasmoids/org.51n7.kMenu/"
+        cp -a "${plasmoid_cache}/Plasma-AppBay/contents" \
+              "${plasmoid_cache}/Plasma-AppBay/metadata.json" \
+              "${plasmoid_cache}/Plasma-AppBay/LICENSE" \
+            "${payload_dir}/plasmoids/Plasma.AppBay/"
+        cp -a "${plasmoid_cache}/plasma-drawer/contents" \
+              "${plasmoid_cache}/plasma-drawer/metadata.desktop" \
+            "${payload_dir}/plasmoids/p-connor.plasma-drawer/"
         cp -a "${plasmoid_cache}/launchpad-plasma/package/." \
             "${profile_build}/airootfs/usr/share/plasma/plasmoids/launchpadPlasma/"
         cp -a "${plasmoid_cache}/kMenu/package/." \
             "${profile_build}/airootfs/usr/share/plasma/plasmoids/org.51n7.kMenu/"
+        cp -a "${plasmoid_cache}/Plasma-AppBay/contents" \
+              "${plasmoid_cache}/Plasma-AppBay/metadata.json" \
+              "${plasmoid_cache}/Plasma-AppBay/LICENSE" \
+            "${profile_build}/airootfs/usr/share/plasma/plasmoids/Plasma.AppBay/"
+        cp -a "${plasmoid_cache}/plasma-drawer/contents" \
+              "${plasmoid_cache}/plasma-drawer/metadata.desktop" \
+            "${profile_build}/airootfs/usr/share/plasma/plasmoids/p-connor.plasma-drawer/"
 
         # Bundle the separately maintained Synapse Shutdown application so
         # the installed system can deploy it from the Calamares payload.
@@ -691,6 +1165,13 @@ build_target() {
 
     setup_profile_config "${target}" "${profile_build}"
 
+    iso_path="$(
+        declare -A file_permissions=()
+        source "${profile_build}/profiledef.sh"
+        printf '%s-%s-%s.iso' "${iso_name}" "${iso_version}" "${arch}"
+    )"
+    iso_path="${out_dir}/${iso_path}"
+
     # Guard the package transaction. Airootfs is copied before pacstrap, so
     # even one Calamares-owned file here makes cachyos-calamares fail to install.
     if [ -e "${profile_build}/airootfs/etc/calamares" ]; then
@@ -708,9 +1189,16 @@ build_target() {
         mkarchiso_args+=("-C" "${profile_build}/pacman.conf")
     fi
 
-    if ! sudo env "BUILD_JOBS=${BUILD_JOBS}" mkarchiso "${mkarchiso_args[@]}" "${profile_build}"; then
+    if ! (cd "${work_dir}" && sudo env "BUILD_JOBS=${BUILD_JOBS}" mkarchiso "${mkarchiso_args[@]}" "${profile_build}"); then
         echo "[ERROR] Грешка при сглобяването на: ${target}"
         return 1
+    fi
+
+    if [ "${target}" != "arm64" ]; then
+        if ! validate_iso_boot_images "${iso_path}"; then
+            echo "[ERROR] ISO-то е непълно или няма и двата boot записа (BIOS и UEFI)." >&2
+            return 1
+        fi
     fi
 
     echo "[SUCCESS] Успешно създадено ISO: ${target} -> ${out_dir}"
@@ -718,18 +1206,18 @@ build_target() {
 
 case "${TARGET}" in
     v3|x86_64-v3)
-        build_target "x86_64-v3"
+        build_x86_64_v3
         ;;
     v2|x86_64-v2)
-        build_target "x86_64-v2"
+        build_x86_64_v2
         ;;
     arm64|aarch64)
-        build_target "arm64"
+        build_arm64
         ;;
     all)
-        build_target "x86_64-v3"
-        build_target "x86_64-v2"
-        build_target "arm64"
+        build_x86_64_v3
+        build_x86_64_v2
+        build_arm64
         echo "[SUCCESS] Всички ISO образи са създадени в ${OUT_DIR}!"
         ;;
     *)

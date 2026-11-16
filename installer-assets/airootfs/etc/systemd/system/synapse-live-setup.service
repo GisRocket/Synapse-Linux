@@ -1,8 +1,7 @@
 [Unit]
 Description=Synapse Linux Live Session Setup
-DefaultDependencies=no
 After=systemd-remount-fs.service systemd-tmpfiles-setup.service
-Before=display-manager.service sddm.service basic.target
+Before=display-manager.service sddm.service
 
 [Service]
 Type=oneshot
@@ -10,4 +9,4 @@ RemainAfterExit=yes
 ExecStart=/usr/local/bin/synapse-live-setup
 
 [Install]
-WantedBy=basic.target
+WantedBy=graphical.target

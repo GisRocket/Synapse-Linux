@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# Взема годината и месеца във формат ГГГГ.ММ (напр. 2026.08)
+VERSION=$(date +%Y.%m)
+
+# Папка на брандинга
+BRANDING_DIR="/etc/calamares/branding/mydistro"
+
+if [ -f "$BRANDING_DIR/branding.desc.in" ]; then
+    sed "s/@RELEASE_VERSION@/$VERSION/g" "$BRANDING_DIR/branding.desc.in" > "$BRANDING_DIR/branding.desc"
+fi

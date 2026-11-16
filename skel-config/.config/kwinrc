@@ -32,6 +32,7 @@ better_blur_dxEnabled=true
 blurEnabled=true
 fadedesktopEnabled=true
 kzonesEnabled=true
+kwin_gesturesEnabled=true
 mousetilerEnabled=false
 slideEnabled=false
 touchpointsEnabled=true

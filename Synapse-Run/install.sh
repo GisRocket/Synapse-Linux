@@ -1,21 +1,15 @@
 #!/bin/sh
-set -e
+set -eu
 
-echo "Installing Synapse Linux Run Window..."
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
+echo "Installing Synapse Run..."
+sudo install -Dm755 "$SCRIPT_DIR/synapse-run" /usr/bin/synapse-run
+sudo install -Dm644 "$SCRIPT_DIR/synapse-run.desktop" \
+    /usr/share/applications/synapse-run.desktop
+sudo install -Dm644 "$SCRIPT_DIR/org.gisrocket.synapse_run.metainfo.xml" \
+    /usr/share/metainfo/org.gisrocket.synapse_run.metainfo.xml
+sudo install -Dm644 "$SCRIPT_DIR/LICENSE" \
+    /usr/share/licenses/synapse-run/LICENSE
 
-sudo cp synapse_run.py /usr/bin/synapse-run
-sudo chmod +x /usr/bin/synapse-run
-
-
-if [ -f synapse-run.desktop ]; then
-    sudo cp synapse-run.desktop /usr/share/applications/
-fi
-
-
-if [ -f org.gisrocket.synapse_run.metainfo.xml ]; then
-    sudo mkdir -p /usr/share/metainfo
-    sudo cp org.gisrocket.synapse_run.metainfo.xml /usr/share/metainfo/
-fi
-
-echo "Done! Synapse Run is now integrated with your system and KDE Discover."
+echo "Synapse Run is installed."

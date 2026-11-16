@@ -13,3 +13,4 @@ synapse-shutdownEnabled=true
 blurEnabled=true
 kzonesEnabled=true
 touchpointsEnabled=true
+kwin_gesturesEnabled=true

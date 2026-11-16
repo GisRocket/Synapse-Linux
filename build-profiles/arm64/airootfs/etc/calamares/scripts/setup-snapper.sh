@@ -7,7 +7,7 @@ echo "[Synapse Installer] Configuring Snapper for Btrfs root..."
 # Handle existing /.snapshots directory created during subvolume partitioning
 if [ -d /.snapshots ]; then
     umount /.snapshots 2>/dev/null || true
-    rm -rf /.snapshots
+    rmdir /.snapshots 2>/dev/null || true
 fi
 
 # Ensure root snapper config exists

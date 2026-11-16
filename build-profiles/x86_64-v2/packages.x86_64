@@ -27,15 +27,12 @@ btop
 btrfs-assistant
 btrfsmaintenance
 btrfs-progs
-cachyos-keyring
-cachyos-mirrorlist
 calamares-git
 calligra
 chafa
 chaotic-keyring
 chaotic-mirrorlist
 chntpw
-chwd
 ckbcomp
 clamav
 clamtk
@@ -147,7 +144,6 @@ kdialog
 kdiamond
 keditbookmarks
 keepsecret
-kernel-manager
 kernel-modules-hook
 kfind
 kfourinline
@@ -245,7 +241,6 @@ libdca
 libdovi
 libfprint
 libheif
-libinput-gestures
 libjxl
 libkscreen
 libksysguard
@@ -474,3 +469,15 @@ zanshin
 zfs-dkms
 zfs-utils
 zram-generator
+alsa-plugins
+alsa-topology-conf
+bluez-utils
+broadcom-wl-dkms
+grub-customizer
+inputactions-ctl
+inputactions-kwin
+plasma6-applets-window-title
+python
+libpamac-aur
+pamac-aur
+alsa-utils

@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=libinput-gestures
-Comment=Touchpad Gestures for Windows 11 Experience
-Exec=libinput-gestures-setup start
-Icon=input-touchpad
-Terminal=false
-X-GNOME-Autostart-enabled=true
-X-KDE-autostart-phase=2

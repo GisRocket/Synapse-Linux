@@ -56,7 +56,7 @@ var layout = {
                         },
                         "/General": {
                             "favoritesPortedToKAstats": "true",
-                            "icon": "/home/synapse-linux/Downloads/synapse-logo.svg",
+                            "icon": "/usr/share/pixmaps/synapse-logo.svg",
                             "systemFavorites": "suspend\\,hibernate\\,reboot\\,shutdown"
                         }
                     },

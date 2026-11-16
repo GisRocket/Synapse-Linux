@@ -203,6 +203,10 @@ systemctl disable --now synapse-oobe.service 2>/dev/null || true
 if [ -x /usr/local/sbin/synapse-fix-boost-python ]; then
     /usr/local/sbin/synapse-fix-boost-python || true
 fi
+if [ -f /etc/mkinitcpio.conf ]; then
+    # The live ISO needs these hooks, but an installed system does not.
+    sed -i '/^HOOKS=/s/\<archiso_loop_mnt\>//g; /^HOOKS=/s/\<archiso\>//g' /etc/mkinitcpio.conf
+fi
 if command -v plymouth-set-default-theme > /dev/null 2>&1; then
     # Ensure the plymouth hook is in mkinitcpio.conf
     if ! grep -qE '^[[:space:]]*HOOKS=\([^)]*\bplymouth\b' /etc/mkinitcpio.conf 2>/dev/null; then
@@ -221,7 +225,7 @@ if command -v plymouth-set-default-theme > /dev/null 2>&1; then
     # Rebuild initramfs to embed the plymouth hook (critical for boot splash)
     if command -v mkinitcpio > /dev/null 2>&1; then
         echo "[Synapse Installer] Rebuilding initramfs with Plymouth hook..."
-        mkinitcpio -P 2>/dev/null || true
+        mkinitcpio -P
     fi
 fi
 
@@ -249,7 +253,28 @@ Session=plasma.desktop
 Relogin=false
 EOF
 fi
-systemctl set-default graphical.target 2>/dev/null || true
+
+# Wait for Plymouth and graphics device discovery before SDDM claims the first
+# VT. Some drivers finish registering their DRM devices after SDDM would start.
+mkdir -p /etc/systemd/system/sddm.service.d
+cat > /etc/systemd/system/sddm.service.d/graphics-handoff.conf <<'EOF'
+[Unit]
+Wants=plymouth-quit.service systemd-udev-settle.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service systemd-udev-settle.service
+EOF
+systemctl daemon-reload 2>/dev/null || true
+install -d -m 0755 /etc/systemd/system/graphical.target.wants
+if [ -f /usr/lib/systemd/system/sddm.service ]; then
+    ln -sfn /usr/lib/systemd/system/sddm.service \
+        /etc/systemd/system/graphical.target.wants/sddm.service
+    ln -sfn /usr/lib/systemd/system/sddm.service \
+        /etc/systemd/system/display-manager.service
+else
+    echo "[Synapse Installer] ERROR: sddm.service is not installed in the target system." >&2
+    exit 1
+fi
+systemctl enable sddm.service 2>/dev/null || true
+ln -sfn /usr/lib/systemd/system/graphical.target /etc/systemd/system/default.target
 
 # 6. Deploy wallpapers to system locations
 mkdir -p /usr/share/backgrounds
@@ -479,7 +504,9 @@ systemctl enable bluetooth.service || true
 systemctl enable upower.service || true
 systemctl enable power-profiles-daemon.service || true
 systemctl enable synapse-zram-pressure.timer || true
-systemctl enable touchegg.service || true
+# InputActions handles gestures inside KWin on Wayland. Do not start Touchégg
+# as a system service, since its X11 gesture recognizer conflicts with KWin.
+systemctl disable --now touchegg.service 2>/dev/null || true
 
 # Printing and scanning support (CUPS + SANE)
 systemctl enable cups.service 2>/dev/null || systemctl enable cups.socket 2>/dev/null || true
@@ -506,12 +533,8 @@ if [ -n "$FIRST_USER" ]; then
     usermod -a -G tss "$FIRST_USER" 2>/dev/null || true
 fi
 
-# 13. Enable kernel hotpatching / modules hook
-if command -v kpatch >/dev/null 2>&1; then
-    systemctl enable kpatch.service || true
-fi
-
-# 13b. Deploy and enable kpatch systemd service from installer assets
+# 13. Deploy and enable kpatch only on systems that have the kpatch utility.
+# The utility is not available on every supported architecture (notably ARM).
 KPATCH_SVC_SRC=""
 for svc_src in "/etc/calamares/installer-assets/airootfs/etc/systemd/system/kpatch.service" \
                "/usr/local/share/synapse-installer/calamares/installer-assets/airootfs/etc/systemd/system/kpatch.service"; do
@@ -520,11 +543,13 @@ for svc_src in "/etc/calamares/installer-assets/airootfs/etc/systemd/system/kpat
         break
     fi
 done
-if [ -f "/etc/systemd/system/kpatch.service" ]; then
-    systemctl enable kpatch.service 2>/dev/null || true
-elif [ -n "$KPATCH_SVC_SRC" ]; then
-    install -m 0644 "$KPATCH_SVC_SRC" /etc/systemd/system/kpatch.service
-    systemctl enable kpatch.service 2>/dev/null || true
+if command -v kpatch >/dev/null 2>&1; then
+    if [ ! -f "/etc/systemd/system/kpatch.service" ] && [ -n "$KPATCH_SVC_SRC" ]; then
+        install -m 0644 "$KPATCH_SVC_SRC" /etc/systemd/system/kpatch.service
+    fi
+    if [ -f "/etc/systemd/system/kpatch.service" ] || [ -f "/usr/lib/systemd/system/kpatch.service" ]; then
+        systemctl enable kpatch.service 2>/dev/null || true
+    fi
 fi
 
 # 14. Deploy Touchégg configuration and control-center helper
@@ -550,6 +575,7 @@ fi
 # Copy global Plasma defaults to /etc/xdg
 cp -f /etc/skel/.config/kdeglobals /etc/xdg/kdeglobals 2>/dev/null || true
 cp -f /etc/skel/.config/plasmarc /etc/xdg/plasmarc 2>/dev/null || true
+cp -f /etc/skel/.config/kglobalshortcutsrc /etc/xdg/kglobalshortcutsrc 2>/dev/null || true
 printf 'synapse-dark\n' > /etc/xdg/plasma-lookandfeeltheme
 
 # 16. Configure GRUB splash screen and OS Prober for dual-boot

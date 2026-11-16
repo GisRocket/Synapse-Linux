@@ -33,7 +33,7 @@ var layout = {
                     "sortMode": "-1"
                 },
                 "/Wallpaper/org.kde.image/General": {
-                    "Image": "file:///home/synapse-linux/Downloads/synapse_bright.jpg",
+                    "Image": "file:///usr/share/wallpapers/Synapse/synapse_bright.jpg",
                     "SlidePaths": "/usr/share/wallpapers/"
                 }
             },

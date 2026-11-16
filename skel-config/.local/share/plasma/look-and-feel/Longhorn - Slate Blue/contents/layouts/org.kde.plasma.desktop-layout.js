@@ -78,7 +78,7 @@ var layout = {
                         },
                         "/General": {
                             "favoritesPortedToKAstats": "true",
-                            "icon": "/usr/share/wallpapers/Synapse-Legacy/synapse-logo.svg",
+                            "icon": "/usr/share/pixmaps/synapse-logo.svg",
                             "systemFavorites": "suspend\\,hibernate\\,reboot\\,shutdown"
                         }
                     },

@@ -27,6 +27,7 @@
     - network-manager-applet
     - bluez
     - bluez-utils
+    - broadcom-wl-dkms
     - bluedevil
     - cups
     - cups-filters
@@ -298,13 +299,15 @@
     - gitg
 
 - name: "🐋 Виртуализация и контейнери"
-  description: "VirtualBox за виртуални машини. Docker за контейнери."
+  description: "VirtualBox за виртуални машини, Docker за контейнери и FreeRDP/LSW инструменти."
   selected: false
   critical: false
   packages:
     - virtualbox
     - docker
     - docker-compose
+    - freerdp
+    - lsw-bin
 
 - name: "🐍 Програмни езици и среди"
   description: "Python с pip, Node.js с npm — основни runtime среди за разработка."
@@ -360,6 +363,7 @@
     - howdy-git
     - python-pam
     - fprintd
+    - libfprint
 
 - name: "🖨️ Принтери и сканери"
   description: "Пълна поддръжка за принтери с CUPS, HP драйвери (HPLIP) и сканиране със SANE и Simple Scan."

@@ -58,7 +58,7 @@ var layout = {
                             "useCustomButtonImage": "true"
                         }
                     },
-                    "plugin": "adhe.launchpadPlasma"
+                    "plugin": "org.kde.plasma.icontasks"
                 },
                 {
                     "config": {
@@ -70,7 +70,21 @@ var layout = {
                             "launchers": "preferred://filemanager,applications:org.kde.konsole.desktop,applications:systemsettings.desktop,applications:org.kde.discover.desktop,applications:firefox.desktop,applications:floorp.desktop"
                         }
                     },
-                    "plugin": "org.kde.plasma.icontasks"
+                    "plugin": "org.kde.plasma.panelspacer"
+                },
+                {
+                    "config": {
+                        "/ConfigDialog": {
+                            "DialogHeight": "630",
+                            "DialogWidth": "810"
+                        },
+                        "/General": {
+                            "customButtonImage": "synapse-logo",
+                            "favoritesPortedToKAstats": "true",
+                            "useCustomButtonImage": "true"
+                        }
+                    },
+                    "plugin": "adhe.launchpadPlasma"
                 },
                 {
                     "config": {

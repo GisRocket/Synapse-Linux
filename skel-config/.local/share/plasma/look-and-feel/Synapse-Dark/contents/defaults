@@ -21,4 +21,5 @@ library=org.kde.klassy
 theme=Klassy
 
 [plasmarc][Theme]
+wallpaper=/usr/share/backgrounds/synapse-linux-dark.png
 name=breeze-dark

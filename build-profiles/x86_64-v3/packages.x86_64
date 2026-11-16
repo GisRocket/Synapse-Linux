@@ -4,6 +4,7 @@ akonadi-import-wizard
 alsa-firmware
 alsa-plugins
 alsa-topology-conf
+alsa-utils
 alsa-ucm-conf
 amd-ucode
 aom
@@ -21,6 +22,7 @@ bluedevil
 bluez
 bluez-qt
 bluez-utils
+broadcom-wl-dkms
 bomber
 boost-libs
 bovo
@@ -30,7 +32,7 @@ btop
 btrfs-assistant
 btrfsmaintenance
 btrfs-progs
-kernel-manager
+cachyos-kernel-manager
 cachyos-keyring
 cachyos-mirrorlist
 cachyos-v3-mirrorlist
@@ -250,7 +252,6 @@ libdca
 libdovi
 libfprint
 libheif
-libinput-gestures
 libjxl
 libkscreen
 libksysguard
@@ -482,3 +483,6 @@ zanshin
 zfs-dkms
 zfs-utils
 zram-generator
+grub-customizer
+inputactions-ctl
+inputactions-kwin

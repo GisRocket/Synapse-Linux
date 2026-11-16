@@ -1,0 +1,63 @@
+# Windows 11-style touchpad gestures for KDE Plasma / KWin.
+# Three fingers control windows; four fingers move between virtual desktops.
+touchpad:
+  gestures:
+    - type: swipe
+      fingers: 3
+      direction: up
+      actions:
+        - plasma_shortcut: kwin,Overview
+
+    - type: swipe
+      fingers: 3
+      direction: down
+      actions:
+        - plasma_shortcut: kwin,Show Desktop
+
+    - type: swipe
+      fingers: 3
+      direction: left
+      actions:
+        - plasma_shortcut: kwin,Walk Through Windows
+
+    - type: swipe
+      fingers: 3
+      direction: right
+      actions:
+        - plasma_shortcut: kwin,Walk Through Windows (Reverse)
+
+    - type: swipe
+      fingers: 4
+      direction: up
+      actions:
+        - plasma_shortcut: kwin,Overview
+
+    - type: swipe
+      fingers: 4
+      direction: down
+      actions:
+        - plasma_shortcut: kwin,Show Desktop
+
+    - type: swipe
+      fingers: 4
+      direction: left
+      actions:
+        - plasma_shortcut: kwin,Switch One Desktop to the Right
+
+    - type: swipe
+      fingers: 4
+      direction: right
+      actions:
+        - plasma_shortcut: kwin,Switch One Desktop to the Left
+
+    - type: pinch
+      fingers: 3
+      direction: in
+      actions:
+        - plasma_shortcut: kwin,Show Desktop
+
+    - type: pinch
+      fingers: 3
+      direction: out
+      actions:
+        - plasma_shortcut: kwin,Overview

@@ -110,7 +110,11 @@ fi
 # keeps pacman usable immediately and avoids empty-keyring failures.
 if command -v pacman-key >/dev/null 2>&1; then
     pacman-key --init 2>/dev/null || true
-    pacman-key --populate archlinux cachyos 2>/dev/null || true
+pacman_keyrings=(archlinux)
+if [ -f /usr/share/pacman/keyrings/cachyos.gpg ]; then
+    pacman_keyrings+=(cachyos)
+fi
+pacman-key --populate "${pacman_keyrings[@]}" 2>/dev/null || true
 fi
 
 # Redirect calamares command to isolated wrapper script
@@ -129,13 +133,13 @@ ln -sfn /usr/lib/systemd/system/graphical.target \
   /etc/systemd/system/default.target
 ln -sfn /usr/lib/systemd/system/sddm.service \
   /etc/systemd/system/graphical.target.wants/sddm.service
-
-# Enable Windows 11-style touchpad gestures in the live session when the
-# touchegg package is present. Native Plasma gestures remain available too.
-if [ -f /usr/lib/systemd/system/touchegg.service ]; then
-    ln -sfn /usr/lib/systemd/system/touchegg.service \
-      /etc/systemd/system/multi-user.target.wants/touchegg.service
+if [ -f /etc/systemd/system/synapse-live-setup.service ]; then
+    ln -sfn ../synapse-live-setup.service \
+      /etc/systemd/system/graphical.target.wants/synapse-live-setup.service
 fi
+
+# Configurable Windows 11-style touchpad gestures run as a KWin effect via
+# InputActions. Touchégg remains available only for X11 user sessions.
 
 # Keep the TPM2 resource manager available in the live environment as well.
 if [ -f /usr/lib/systemd/system/tpm2-abrmd.service ]; then
@@ -153,6 +157,15 @@ CursorTheme=Breeze_Light
 User=synapse
 Session=plasma.desktop
 Relogin=false
+EOF
+
+# Wait for Plymouth and graphics device discovery before SDDM claims the first
+# VT. Some drivers finish registering their DRM devices after SDDM would start.
+install -d -m 0755 /etc/systemd/system/sddm.service.d
+cat > /etc/systemd/system/sddm.service.d/graphics-handoff.conf <<'EOF'
+[Unit]
+Wants=plymouth-quit.service systemd-udev-settle.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service systemd-udev-settle.service
 EOF
 
 # 4. Enable CPU-specific CachyOS repository selector service
@@ -176,6 +189,10 @@ if [ -d "$skel_dir" ]; then
     cp -a "$skel_dir/." /root/ 2>/dev/null || true
     chown -R synapse:users /home/synapse
     chown -R root:root /root /etc/skel
+fi
+if [ -f "$skel_dir/.config/kglobalshortcutsrc" ]; then
+    install -D -m 0644 "$skel_dir/.config/kglobalshortcutsrc" \
+        /etc/xdg/kglobalshortcutsrc
 fi
 
 # Install the bundled Plasma widgets system-wide for the live session.
@@ -207,6 +224,19 @@ EOF_SHUTDOWN
         printf '\n[Plugins]\nsynapse-shutdownEnabled=true\n' >> /etc/xdg/kwinrc
     fi
 fi
+
+# Apply the Synapse Dark global theme when the live Plasma session starts.
+# The package's canonical Plasma 6 ID is "synapse"; synapse-dark is its alias.
+install -d -m 0755 /etc/xdg/autostart
+cat > /etc/xdg/autostart/synapse-live-theme.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Synapse Live Theme
+Exec=plasma-apply-lookandfeel --apply synapse
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=1
+NoDisplay=true
+EOF
 
 # Copy themes globally so KDE Plasma defaults to Synapse theme and includes Glassy
 install -d -m 0755 /usr/share/plasma/look-and-feel /usr/share/plasma/desktoptheme /usr/share/icons

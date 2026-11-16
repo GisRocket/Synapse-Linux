@@ -1,14 +1,15 @@
 [Unit]
 Description=kpatch - Kernel Live Patching
 Documentation=man:kpatch(1)
-After=multi-user.target
+After=systemd-modules-load.service
+Before=multi-user.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 # Load all patches that have been installed via kpatch install <patch.ko>
-ExecStart=/usr/sbin/kpatch load --all
-ExecStop=/usr/sbin/kpatch unload --all
+ExecStart=/usr/bin/kpatch load --all
+ExecStop=/usr/bin/kpatch unload --all
 StandardOutput=journal
 StandardError=journal
 
