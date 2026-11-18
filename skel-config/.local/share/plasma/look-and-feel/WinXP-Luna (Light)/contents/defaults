@@ -5,7 +5,7 @@ cursorTheme=Breeze_Light
 ColorScheme=Expose
 
 [kdeglobals][Icons]
-Theme=klassy-dark
+Theme=breeze-dark
 
 [kdeglobals][KDE]
 widgetStyle=Klassy

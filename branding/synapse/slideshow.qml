@@ -68,34 +68,36 @@ Presentation
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: parent.height * 0.24
+            height: slide1Column.implicitHeight + 36
             color: "#000000"
-            opacity: 0.55
+            opacity: 0.65
         }
 
-        Text {
+        Column {
+            id: slide1Column
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 24
-            anchors.bottomMargin: 72
-            wrapMode: Text.WordWrap
-            color: "white"
-            font.pixelSize: 24
-            font.bold: true
-            text: "Wellcome to Synapse Linux!"
-        }
+            anchors.bottomMargin: 18
+            spacing: 8
 
-        Text {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 24
-            anchors.bottomMargin: 24
-            wrapMode: Text.WordWrap
-            color: "#00080b"
-            font.pixelSize: 15
-            text: "Auto Wihite/Dark theme. KZones with 7 premade Snap Layouts for maximum productivity. Run window in Windows 11 style. Inspire UX with Matte Glass material."
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: "white"
+                font.pixelSize: 22
+                font.bold: true
+                text: "Welcome to Synapse Linux!"
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: "#d7f3ff"
+                font.pixelSize: 15
+                text: "Auto White/Dark theme. KZones with 7 premade Snap Layouts for maximum productivity. Run window in Windows 11 style. Inspired UX with Matte Glass material."
+            }
         }
     }
 
@@ -112,34 +114,36 @@ Presentation
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: parent.height * 0.24
-            color: "#1de151"
-            opacity: 0.55
+            height: slide2Column.implicitHeight + 36
+            color: "#0b2e18"
+            opacity: 0.72
         }
 
-        Text {
+        Column {
+            id: slide2Column
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 24
-            anchors.bottomMargin: 72
-            wrapMode: Text.WordWrap
-            color: "white"
-            font.pixelSize: 24
-            font.bold: true
-            text: "Инсталирай и започни"
-        }
+            anchors.bottomMargin: 18
+            spacing: 8
 
-        Text {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 24
-            anchors.bottomMargin: 24
-            wrapMode: Text.WordWrap
-            color: "#d7f3ff"
-            font.pixelSize: 15
-            text: "Cachy OS core, BTRFS auto snapshots - so you won't worry about broken OS after updates. RE partition with XFCE - if something breaks and Snapper doesn't work - you won't stay on black screen. Hotpatch support for 99.99% uptime with rarely restarts."
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: "white"
+                font.pixelSize: 22
+                font.bold: true
+                text: "Инсталирай и започни"
+            }
+
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: "#d7f3ff"
+                font.pixelSize: 15
+                text: "Cachy OS core, BTRFS auto snapshots - so you won't worry about broken OS after updates. RE partition with XFCE - if something breaks and Snapper doesn't work - you won't stay on black screen. Hotpatch support for 99.99% uptime with fewer restarts."
+            }
         }
     }
 }

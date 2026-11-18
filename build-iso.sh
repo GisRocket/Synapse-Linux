@@ -464,14 +464,15 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
     echo "[INFO] Изпълнение от каноничното хранилище (${REAL_BASE_DIR}); синхронизиране към ext4 работна директория (${EXT4_STAGE})..."
     mkdir -p "${EXT4_STAGE}"
     for item in build-iso.sh settings.conf packages.x86_64 .gitattributes \
-                branding modules scripts oobe synapse-shutdown installer-assets; do
+                branding modules scripts oobe synapse-shutdown installer-assets \
+                skel-config Synapse-Run; do
         if [ -e "${REAL_BASE_DIR}/${item}" ]; then
             rm -rf "${EXT4_STAGE}/${item}"
             cp -a "${REAL_BASE_DIR}/${item}" "${EXT4_STAGE}/${item}"
         fi
     done
     for prof in x86_64-v2 x86_64-v3 arm64; do
-        for pfile in packages.x86_64 packages.aarch64 pacman.conf profiledef.sh grub efiboot syslinux; do
+        for pfile in packages.x86_64 packages.aarch64 pacman.conf profiledef.sh grub efiboot syslinux airootfs; do
             if [ -e "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" ]; then
                 rm -rf "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
                 cp -a "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
@@ -480,9 +481,11 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
     done
     find "${EXT4_STAGE}/installer-assets" "${EXT4_STAGE}/modules" "${EXT4_STAGE}/scripts" \
          "${EXT4_STAGE}/oobe" "${EXT4_STAGE}/synapse-shutdown" "${EXT4_STAGE}/branding" \
+         "${EXT4_STAGE}/skel-config" "${EXT4_STAGE}/Synapse-Run" \
          -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.mp4' ! -name '*.gif' ! -name '*.pyc' ! -name '*.so*' \
          -exec sed -i 's/\r$//' {} + 2>/dev/null || true
     chmod 0755 "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/scripts/"* \
+               "${EXT4_STAGE}/Synapse-Run/synapse-run" \
                "${EXT4_STAGE}/installer-assets/airootfs/root/customize_airootfs.sh" \
                "${EXT4_STAGE}/installer-assets/airootfs/usr/local/bin/"* \
                "${EXT4_STAGE}/installer-assets/airootfs/usr/local/sbin/"* 2>/dev/null || true

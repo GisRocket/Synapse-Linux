@@ -63,16 +63,20 @@
 
 - **Потвърдено до момента:**
   - `x86_64-v3` и `x86_64-v2` се сглобяват успешно от каноничното репо и минават `xorriso` El Torito BIOS + UEFI проверки.
-  - **End-to-End `Calamares` тест на `x86_64-v2` в VirtualBox (`Synapse-v2-Verify`):**
-    - Инсталацията стигна чисто до `All done.` без `pacman` / `mkinitcpio` / `bootloader` грешки.
-    - При рестарт след инсталацията бе хванат скрит бъг: последните `512` байта на `vmlinuz-linux-zen` са нули (`00`) и `unpackfs`/`unsquashfs` ги записваше като `Btrfs` sparse hole (`18,706,432` вместо `18,706,944` байта), заради което GRUB `2:2.16-1` спираше с `loader/efi/linux.c:grub_cmd_linux:700:premature end of file /@/boot/vmlinuz-linux-zen`.
-    - Поправено в [scripts/post-install.sh](scripts/post-install.sh) (`cp --sparse=never -f` вместо `cp -n`, тествано с `grub-fstest` -> пълните `18,706,944` байта) — след презапис на ядрото на виртуалния диск системата зареди нормално през GRUB и `synapse-bgrt` Plymouth до KDE Plasma 6 Wayland (`Synapse` панел, `Klassy`, `Synapse Shutdown`, `Synapse-Dark`, без останала десктоп икона `Install Synapse Linux`).
-    - Измерено потребление на инсталираната `x86_64-v2` система: `1.7 GiB` в `free -h` / `1.9 GiB` в KDE System Monitor (`Background Services` `1.2 GiB`, `Konsole` `227.8 MiB`, `krunner` `157.1 MiB`, `Synapse Shutdown` `42.1 MiB`), активен `zram` (`/dev/zram0`, `3.8 GiB`, `zstd`), активен `earlyoom`, заето място на `/` (`Btrfs`) `13 GiB` (`12.4 GiB` в System Monitor).
+  - **Пълен End-to-End `Calamares` тест на `x86_64-v2` в VirtualBox (`Synapse-v2-Verify`, от `C:` SSD):**
+    - Инсталацията мина чисто до `All done.` без `pacman` / `mkinitcpio` / `bootloader` грешки.
+    - При рестарт след инсталацията системата зареди **директно и автоматично** през GRUB + `synapse-bgrt` Plymouth (потвърден фиксът `cp --sparse=never -f` в [scripts/post-install.sh](scripts/post-install.sh) срещу Btrfs sparse-hole EOF грешката).
+    - Зареди до KDE Plasma 6 Wayland с чисти **бели икони** в Start менюто и system tray (`breeze-dark` / `Synapse-Dark` Look-and-Feel + премахната дублирана `KMix` икона), без останала икона `Install Synapse Linux`.
+    - Измерено RAM потребление след login: **`1.5 GiB`** в KDE System Monitor (`Background Services` `995.5 MiB`, `Synapse Shutdown` `33.4 MiB`), `1.7 GiB` в `free -h` с отворени Konsole и System Monitor; активен `zram` (`/dev/zram0`, `3.8 GiB`, `zstd`), активен `earlyoom`, заето място на `/` (`Btrfs`) **`13 GiB`** (`12.5 GiB` в System Monitor).
     - Проверени в инсталираната система (`OK` в `$PATH`): `floorp`, `firefox`, `libreoffice`, `vlc`, `mpv`, `pamac-manager`, `octopi`, `btrfs-assistant`, `timeshift`, `grub-customizer`, `synapse-shutdown`, `synapse-run`, `synapse-oobe`.
-    - В `synapse-oobe` стъпката `Check For Updates` пропадаше с `Command '['pacman', '-Sy']' returned non-zero exit status 1`, защото `synapse-oobe.py` викаше `pacman -Sy` без `root` права; премахнато в [oobe/synapse-oobe.py](oobe/synapse-oobe.py) (използва директно инсталирания `/usr/bin/checkupdates`).
+- **Допълнителни фиксове, приложени в изходния код (за следващия rebuild):**
+  - [oobe/synapse-oobe.py](oobe/synapse-oobe.py): премахнато непривилегированото `pacman -Sy` в `UpdateThread`; проверката за ъпдейти ползва директно `/usr/bin/checkupdates`.
+  - [build-iso.sh](build-iso.sh): добавени `skel-config`, `Synapse-Run` и `build-profiles/*/airootfs` към `EXT4_STAGE` синхронизацията; подравнени `defaults` и `plasmarc` (`Theme=breeze-dark`, `name=breeze-dark`, `Synapse-Dark`) в `skel-config` и `build-profiles/x86_64-v{2,3}`.
+  - Орязани излишни autostart процеси (`krunner` в `synapse-run.desktop`, `touchegg.desktop`, `baloofilerc`, `kmix`, `kalendarac`/`kalarm`, `nm-applet`, `konqy_preload`, `kgpg`, `pamac-tray-budgie`, `discover.notifier` и XFCE autostarts в Plasma).
+  - [branding/synapse/slideshow.qml](branding/synapse/slideshow.qml): оправено припокриването на `"Инсталирай и започни"` върху текста под него (чрез `Column`) и нечетимият тъмен текст/правопис на първия слайд.
 - **Документация:** Добавена е секция `Building the ISO from Source` в началото на [INSTALL.md](INSTALL.md).
 - **Предстои (след GitHub push):**
-  - Чист rebuild на `x86_64-v2` и `x86_64-v3` ISO образите с последните фиксове в `scripts/post-install.sh` и `oobe/synapse-oobe.py` и финален VirtualBox тест (включително `Check For Updates` в OOBE) върху локално копие на `C:` SSD.
+  - Чист rebuild на `x86_64-v2` (с последния `slideshow.qml` фикс), след това чист rebuild на `x86_64-v3` и финален End-to-End VirtualBox тест за `x86_64-v3` през `C:` SSD.
 
 ---
 
@@ -82,5 +86,5 @@
 2. **Dual Boot и хардуер (напр. HP EliteBook 745 G2 / AMD A10 PRO-7350B):**
    - `A10 PRO-7350B` (Kaveri/Steamroller) няма AVX2, затова за него трябва **`x86_64-v2`**.
    - Реалният Dual Boot (до Windows или друг Linux) на физическа машина не е тестван в настоящата сесия (изисква изключен Secure Boot, изключен Windows Fast Startup и споделен EFI дял без форматиране).
-3. **Оптимизация на RAM (по избор):** `krunner` autostart (`skel-config/.config/autostart/synapse-run.desktop`) и някои KDE background услуги (Akonadi/Baloo) държат десктопа на ~`1.8–2.0 GiB` RAM — при желание могат да се оптимизират след успешния край на инсталационните тестове.
+3. **Забележки за след това:** Akonadi процесите все още се стартират при заявка от KDE PIM модули (~`460 MiB`), но системата вече стои на `1.5 GiB` RAM при старт; при нужда може допълнително да се спре `StartServer=false` в `akonadiserverrc`. В `Synapse-Run/synapse-run` ред `330` алиасът `notepad` сочи към `kwrite` (в образа е наличен `kate`).
 4. **Git статус:** В репото има и предварителни промени по икони/теми; при commit трябва да се stage-ват само целевите файлове (без `AGENTS.md` или временни файлове).
