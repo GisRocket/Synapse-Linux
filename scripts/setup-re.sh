@@ -24,11 +24,12 @@ log "Installing recovery system to $recovery_device"
 command -v pacstrap >/dev/null || fail "pacstrap is required on the installer ISO"
 
 install -d -m 0755 "$RECOVERY_MOUNT/etc/pacman.d"
-install -m 0644 /etc/pacman.conf "$RECOVERY_MOUNT/etc/pacman.conf"
+sed '/^\[local-repo\]$/,$d' /etc/pacman.conf > "$RECOVERY_MOUNT/etc/pacman.conf"
+chmod 0644 "$RECOVERY_MOUNT/etc/pacman.conf"
 cp -a /etc/pacman.d/. "$RECOVERY_MOUNT/etc/pacman.d/"
 
 # Complete small OS, not a copy of the main root.
-pacstrap -c -K "$RECOVERY_MOUNT" \
+pacstrap -C "$RECOVERY_MOUNT/etc/pacman.conf" -c -K "$RECOVERY_MOUNT" \
     base linux linux-firmware mkinitcpio \
     archlinux-keyring pacman-mirrorlist \
     networkmanager \

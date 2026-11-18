@@ -22,7 +22,10 @@ fi
 # 1. Deploy OOBE first-boot wizard
 CALAMARES_PAYLOAD=/usr/local/share/synapse-installer/calamares
 SHUTDOWN_SOURCE="$CALAMARES_PAYLOAD/synapse-shutdown"
-FIRST_USER=$(ls /home | grep -v "^root$" | head -n 1 || true)
+# The live account "synapse" is copied from the ISO into the target, so pick the first
+# regular user that is NOT the live user (or fall back to synapse if chosen as the username).
+FIRST_USER=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $1 != "synapse" {print $1; exit}' || true)
+[ -n "$FIRST_USER" ] || FIRST_USER=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' || true)
 if [ -f "$SHUTDOWN_SOURCE/main.py" ]; then
     install -d -m 0755 /usr/lib/synapse-shutdown /usr/bin /usr/share/applications
     install -m 0755 "$SHUTDOWN_SOURCE/main.py" /usr/lib/synapse-shutdown/main.py
@@ -144,7 +147,10 @@ for branding_dir in "/etc/calamares/branding/synapse" "/usr/local/share/synapse-
 done
 
 # Copy user dotfiles to existing user home if user was created
-FIRST_USER=$(ls /home | grep -v "^root$" | head -n 1 || true)
+# The live account "synapse" is copied from the ISO into the target, so pick the first
+# regular user that is NOT the live user (or fall back to synapse if chosen as the username).
+FIRST_USER=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 && $1 != "synapse" {print $1; exit}' || true)
+[ -n "$FIRST_USER" ] || FIRST_USER=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' || true)
 if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER" ]; then
     install -d -m 0700 -o "$FIRST_USER" "/home/$FIRST_USER/.cache/calamares"
     cp -a /etc/skel/. "/home/$FIRST_USER/"
@@ -156,22 +162,34 @@ if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER" ]; then
     usermod -a -G input "$FIRST_USER" 2>/dev/null || true
 fi
 
-# 2b. Configure passwordless sudo and root access for the installed user
-# This mirrors the CachyOS/Arch live ISO approach: wheel group gets NOPASSWD
+# 2b. The installed system uses normal sudo rules: wheel members must enter their
+# password. Remove the passwordless rules that exist only for the live session.
 mkdir -p /etc/sudoers.d
-cat << 'EOF' > /etc/sudoers.d/10-synapse-nopasswd
-## Synapse Linux: passwordless sudo for wheel group members
-%wheel ALL=(ALL:ALL) NOPASSWD: ALL
-EOF
-chmod 0440 /etc/sudoers.d/10-synapse-nopasswd
+rm -f /etc/sudoers.d/10-liveuser /etc/sudoers.d/10-synapse-nopasswd
+rm -f /etc/polkit-1/rules.d/49-synapse-calamares.rules
+# Calamares' users module normally adds the wheel rule; make sure one exists.
+if ! grep -qs '^%wheel' /etc/sudoers /etc/sudoers.d/* 2>/dev/null; then
+    printf '%%wheel ALL=(ALL:ALL) ALL\n' > /etc/sudoers.d/10-wheel
+    chmod 0440 /etc/sudoers.d/10-wheel
+fi
+# Stop the live-session setup service and delete the passwordless live account.
+systemctl disable synapse-live-setup.service 2>/dev/null || true
+rm -f /etc/systemd/system/graphical.target.wants/synapse-live-setup.service
+if [ -n "$FIRST_USER" ] && [ "$FIRST_USER" != "synapse" ] && id synapse >/dev/null 2>&1; then
+    userdel -r synapse 2>/dev/null || true
+fi
 
 # Do not alter passwords here. The live account is passwordless by design,
 # but the installed account's password is chosen in Calamares and must remain
 # intact. Root remains locked unless the user explicitly configures it.
 
-# 3. Remove live-session Calamares autostart so it does not appear after install.
+# 3. Remove live-session Calamares autostart, desktop shortcut, and live-theme hook.
 rm -f /root/.config/autostart/calamares.desktop 2>/dev/null || true
-rm -f /etc/xdg/autostart/calamares.desktop 2>/dev/null || true
+rm -f /etc/xdg/autostart/calamares.desktop /etc/xdg/autostart/synapse-live-theme.desktop 2>/dev/null || true
+rm -f /etc/skel/Desktop/calamares.desktop /etc/skel/Desktop/synapse-installer.desktop 2>/dev/null || true
+if [ -n "$FIRST_USER" ]; then
+    rm -f "/home/$FIRST_USER/Desktop/calamares.desktop" "/home/$FIRST_USER/Desktop/synapse-installer.desktop" 2>/dev/null || true
+fi
 
 # 3a. Install the KDE GUI for fingerprint and IR face enrollment.
 BIOMETRIC_PAYLOAD="/usr/local/share/synapse-installer/calamares/scripts"
@@ -203,6 +221,16 @@ systemctl disable --now synapse-oobe.service 2>/dev/null || true
 if [ -x /usr/local/sbin/synapse-fix-boost-python ]; then
     /usr/local/sbin/synapse-fix-boost-python || true
 fi
+# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigger
+# GRUB "premature end of file" errors on EFI boot.
+cp --sparse=never -f /usr/lib/modules/*cachyos*/vmlinuz /boot/vmlinuz-linux-cachyos 2>/dev/null || true
+cp --sparse=never -f /usr/lib/modules/*zen*/vmlinuz /boot/vmlinuz-linux-zen 2>/dev/null || true
+cp --sparse=never -f /usr/lib/modules/*arch*/vmlinuz /boot/vmlinuz-linux 2>/dev/null || true
+for kimg in /boot/vmlinuz-*; do
+    [ -f "$kimg" ] || continue
+    cp --sparse=never -f "$kimg" "${kimg}.tmp" && mv -f "${kimg}.tmp" "$kimg" || true
+done
+
 if [ -f /etc/mkinitcpio.conf ]; then
     # The live ISO needs these hooks, but an installed system does not.
     sed -i '/^HOOKS=/s/\<archiso_loop_mnt\>//g; /^HOOKS=/s/\<archiso\>//g' /etc/mkinitcpio.conf
@@ -315,7 +343,9 @@ for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-L
         cp -a "/etc/skel/.local/share/plasma/look-and-feel/$theme" /usr/share/plasma/look-and-feel/
     fi
 done
-if [ -d /usr/share/plasma/look-and-feel/synapse ]; then
+if [ -d /usr/share/plasma/look-and-feel/Synapse-Dark ]; then
+    ln -sfn Synapse-Dark /usr/share/plasma/look-and-feel/synapse-dark
+elif [ -d /usr/share/plasma/look-and-feel/synapse ]; then
     ln -sfn synapse /usr/share/plasma/look-and-feel/synapse-dark
 fi
 
@@ -504,6 +534,8 @@ systemctl enable bluetooth.service || true
 systemctl enable upower.service || true
 systemctl enable power-profiles-daemon.service || true
 systemctl enable synapse-zram-pressure.timer || true
+# Kill memory hogs early (browsers first) instead of freezing under pressure.
+systemctl enable earlyoom.service || true
 # InputActions handles gestures inside KWin on Wayland. Do not start Touchégg
 # as a system service, since its X11 gesture recognizer conflicts with KWin.
 systemctl disable --now touchegg.service 2>/dev/null || true
@@ -559,7 +591,7 @@ if [ -f /etc/skel/.config/touchegg/touchegg.conf ]; then
 fi
 for src in "/usr/local/share/synapse-installer/calamares/bin/synapse-control-center" "/usr/local/bin/synapse-control-center"; do
     if [ -f "$src" ]; then
-        cp -f "$src" /usr/local/bin/synapse-control-center
+        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-center
         chmod 0755 /usr/local/bin/synapse-control-center
         break
     fi

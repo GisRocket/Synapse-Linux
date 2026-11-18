@@ -65,6 +65,16 @@ if [ -d "$source" ]; then
     cp -a "$source/." "$destination/" 2>/dev/null || true
 fi
 
+# Scripts copied from the payload may lose their executable bit (git on Windows); restore it.
+chmod 0755 /etc/calamares/scripts/* 2>/dev/null || true
+
+# Deploy the profile-specific pacman.conf after pacstrap so the upstream pacman
+# package cannot overwrite the configured repositories ([chaotic-aur], [multilib],
+# [cachyos-*], and [local-repo]).
+if [ -f /usr/local/share/synapse-installer/pacman.conf ]; then
+    install -m 0644 /usr/local/share/synapse-installer/pacman.conf /etc/pacman.conf
+fi
+
 # Re-apply all /etc distribution settings from installer-assets payload
 if [ -d "$source/installer-assets/airootfs/etc" ]; then
     echo "[customize_airootfs] Applying /etc distribution settings from installer-assets payload..."
@@ -226,13 +236,12 @@ EOF_SHUTDOWN
 fi
 
 # Apply the Synapse Dark global theme when the live Plasma session starts.
-# The package's canonical Plasma 6 ID is "synapse"; synapse-dark is its alias.
 install -d -m 0755 /etc/xdg/autostart
 cat > /etc/xdg/autostart/synapse-live-theme.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Synapse Live Theme
-Exec=plasma-apply-lookandfeel --apply synapse
+Exec=plasma-apply-lookandfeel --apply Synapse-Dark
 OnlyShowIn=KDE;
 X-KDE-autostart-phase=1
 NoDisplay=true
@@ -249,7 +258,9 @@ for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-L
 done
 # The packaged Synapse Dark look-and-feel has the canonical KDE plugin id
 # "synapse". Keep the requested lowercase alias available as well.
-if [ -d /usr/share/plasma/look-and-feel/synapse ]; then
+if [ -d /usr/share/plasma/look-and-feel/Synapse-Dark ]; then
+    ln -sfn Synapse-Dark /usr/share/plasma/look-and-feel/synapse-dark
+elif [ -d /usr/share/plasma/look-and-feel/synapse ]; then
     ln -sfn synapse /usr/share/plasma/look-and-feel/synapse-dark
 fi
 
@@ -398,6 +409,18 @@ if command -v mkinitcpio >/dev/null 2>&1; then
     mkinitcpio -P
 fi
 
+# The live image has an uninitialized machine-id, so systemd would run systemd-firstboot and
+# wait for timezone/locale/root-password input on a muted console (shows as a black screen).
+# Mask it; the installed system gets a real machine-id from Calamares.
+ln -sfn /dev/null /etc/systemd/system/systemd-firstboot.service
+
+# The Arch mirrorlist package ships with every server commented out, so `pacman -Sy` fails with
+# "no servers configured for repository" in the live and in the installed system.
+# Enable the official geo-redirecting mirror plus one fallback at the top of the list.
+if [ -f /etc/pacman.d/mirrorlist ] && ! grep -q '^Server' /etc/pacman.d/mirrorlist; then
+    { printf '%s\n' 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' 'Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch' ''; cat /etc/pacman.d/mirrorlist; } > /etc/pacman.d/mirrorlist.new && mv /etc/pacman.d/mirrorlist.new /etc/pacman.d/mirrorlist
+fi
+
 # 12. Enable desktop services that are meaningful in a live Plasma system.
 # Hardware-specific and one-shot units remain disabled deliberately.
 install -d -m 0755 /etc/systemd/system/multi-user.target.wants \
@@ -415,4 +438,9 @@ for unit in bluetooth.service; do
 done
 for unit in upower.service power-profiles-daemon.service; do
     [ -f "/usr/lib/systemd/system/$unit" ] && ln -sfn "/usr/lib/systemd/system/$unit" "/etc/systemd/system/graphical.target.wants/$unit"
+done
+# Memory protection for low-RAM machines: earlyoom kills hogs before a freeze.
+# (zram swap itself is created at boot by zram-generator from zram-generator.conf.)
+for unit in earlyoom.service; do
+    [ -f "/usr/lib/systemd/system/$unit" ] && ln -sfn "/usr/lib/systemd/system/$unit" "/etc/systemd/system/multi-user.target.wants/$unit"
 done

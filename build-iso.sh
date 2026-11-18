@@ -142,6 +142,14 @@ if [[ ! "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 
+# makepkg refuses to run as root, and the AUR package builds below call it
+# directly. Fail early with a clear message instead of midway through a build.
+if [ "$(id -u)" -eq 0 ]; then
+    echo "[ERROR] Do not run this script as root. Run it as a normal user with sudo access." >&2
+    echo "        Example: useradd -m -G wheel builder && echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder" >&2
+    exit 1
+fi
+
 require_commands sudo mountpoint findmnt python3 mktemp mkdir cp install sed awk df tar pacman xorriso
 report_host_isa_level
 
@@ -448,6 +456,40 @@ else
     BASE_DIR="$REAL_BASE_DIR"
 fi
 
+# If invoked from a Windows/9p mount (e.g. /mnt/c/...), automatically sync the
+# canonical source files into the native ext4 workspace and re-exec from there
+# so pacstrap, mkarchiso, and POSIX symlinks/xattrs work natively.
+if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null | awk 'NR==2 {print $2}')" = "9p" ]; then
+    EXT4_STAGE="${SYNAPSE_STAGE_DIR:-/home/builder/synapse/Synapse-Linux-master}"
+    echo "[INFO] Изпълнение от каноничното хранилище (${REAL_BASE_DIR}); синхронизиране към ext4 работна директория (${EXT4_STAGE})..."
+    mkdir -p "${EXT4_STAGE}"
+    for item in build-iso.sh settings.conf packages.x86_64 .gitattributes \
+                branding modules scripts oobe synapse-shutdown installer-assets; do
+        if [ -e "${REAL_BASE_DIR}/${item}" ]; then
+            rm -rf "${EXT4_STAGE}/${item}"
+            cp -a "${REAL_BASE_DIR}/${item}" "${EXT4_STAGE}/${item}"
+        fi
+    done
+    for prof in x86_64-v2 x86_64-v3 arm64; do
+        for pfile in packages.x86_64 packages.aarch64 pacman.conf profiledef.sh grub efiboot syslinux; do
+            if [ -e "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" ]; then
+                rm -rf "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
+                cp -a "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
+            fi
+        done
+    done
+    find "${EXT4_STAGE}/installer-assets" "${EXT4_STAGE}/modules" "${EXT4_STAGE}/scripts" \
+         "${EXT4_STAGE}/oobe" "${EXT4_STAGE}/synapse-shutdown" "${EXT4_STAGE}/branding" \
+         -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.mp4' ! -name '*.gif' ! -name '*.pyc' ! -name '*.so*' \
+         -exec sed -i 's/\r$//' {} + 2>/dev/null || true
+    chmod 0755 "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/scripts/"* \
+               "${EXT4_STAGE}/installer-assets/airootfs/root/customize_airootfs.sh" \
+               "${EXT4_STAGE}/installer-assets/airootfs/usr/local/bin/"* \
+               "${EXT4_STAGE}/installer-assets/airootfs/usr/local/sbin/"* 2>/dev/null || true
+    export SYNAPSE_EXT4_STAGED=1
+    exec "${EXT4_STAGE}/build-iso.sh" "${TARGET}" -j "${BUILD_JOBS}"
+fi
+
 OUT_DIR="${BASE_DIR}/out"
 WORK_BASE="${BASE_DIR}/work"
 
@@ -522,6 +564,27 @@ setup_profile_config() {
     else
         echo "[ERROR] Calamares bootloader config is missing from ${target} payload." >&2
         return 1
+    fi
+
+    local unpackfs_config="${profile_build}/airootfs/usr/local/share/synapse-installer/calamares/modules/unpackfs.conf"
+    if [ -f "${unpackfs_config}" ]; then
+        case "${target}" in
+            x86_64-v3)
+                sed -i \
+                    -e 's#/vmlinuz-linux[^"]*#/vmlinuz-linux-cachyos#g' \
+                    "${unpackfs_config}"
+                ;;
+            x86_64-v2)
+                sed -i \
+                    -e 's#/vmlinuz-linux[^"]*#/vmlinuz-linux-zen#g' \
+                    "${unpackfs_config}"
+                ;;
+            arm64)
+                sed -i \
+                    -e 's#/vmlinuz-linux[^"]*#/vmlinuz-linux#g' \
+                    "${unpackfs_config}"
+                ;;
+        esac
     fi
 
     # 1.5. Локален репозиторий за допълнителни пакети от AUR
@@ -654,6 +717,9 @@ setup_profile_config() {
         done
 
         if [ "${#local_packages[@]}" -gt 0 ]; then
+            for pkg in "${local_packages[@]}"; do
+                sudo rm -f "${AUR_CACHE_DIR}/pacman-cache/${target}/$(basename "$pkg")" 2>/dev/null || true
+            done
             repo-add "${local_repo}/local-repo.db.tar.gz" "${local_packages[@]}"
             [ ! -f "${local_repo}/local-repo.db.tar.gz" ] || ensure_symlink local-repo.db.tar.gz "${local_repo}/local-repo.db"
             [ ! -f "${local_repo}/local-repo.files.tar.gz" ] || ensure_symlink local-repo.files.tar.gz "${local_repo}/local-repo.files"
@@ -662,6 +728,21 @@ setup_profile_config() {
                 echo "[local-repo]" >> "${profile_build}/pacman.conf"
                 echo "SigLevel = Optional TrustAll" >> "${profile_build}/pacman.conf"
                 echo "Server = file://${local_repo}" >> "${profile_build}/pacman.conf"
+            fi
+
+            # Ship the local-repo database metadata inside airootfs and deploy
+            # the profile's pacman.conf to /etc/pacman.conf via customize_airootfs.sh.
+            # This ensures Calamares's `pacman -S --needed` resolves AUR-built
+            # packages (such as floorp-bin and pamac-aur on x86_64-v2) as well as
+            # [chaotic-aur], [multilib], and [cachyos-*] repositories.
+            local target_local_repo="${profile_build}/airootfs/usr/share/synapse-local-repo"
+            mkdir -p "${target_local_repo}" "${profile_build}/airootfs/usr/local/share/synapse-installer"
+            cp -a "${local_repo}"/local-repo.db* "${local_repo}"/local-repo.files* "${target_local_repo}/" 2>/dev/null || true
+            if [ -f "${BASE_DIR}/build-profiles/${target}/pacman.conf" ]; then
+                cp -f "${BASE_DIR}/build-profiles/${target}/pacman.conf" \
+                    "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+                printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file:///usr/share/synapse-local-repo\n' \
+                    >> "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
             fi
         fi
     fi
@@ -772,11 +853,21 @@ build_pamac_with_aur_helper() {
     local package_file
     local -a local_packages=()
 
+    if compgen -G "${AUR_CACHE_DIR}/packages/${target_arch}/libpamac-aur/libpamac-aur-*.pkg.tar.*" >/dev/null && \
+       compgen -G "${AUR_CACHE_DIR}/packages/${target_arch}/pamac-aur/pamac-aur-*.pkg.tar.*" >/dev/null; then
+        echo "[INFO] Използване на кеширани AUR пакети libpamac-aur и pamac-aur за ${target_arch}."
+        cp -a "${AUR_CACHE_DIR}/packages/${target_arch}/libpamac-aur/"libpamac-aur-*.pkg.tar.* "${local_repo}/"
+        cp -a "${AUR_CACHE_DIR}/packages/${target_arch}/pamac-aur/"pamac-aur-*.pkg.tar.* "${local_repo}/"
+        return 0
+    fi
+
     if ! command -v paru >/dev/null 2>&1 || ! command -v mkarchroot >/dev/null 2>&1 || \
        ! command -v makechrootpkg >/dev/null 2>&1; then
         echo "[ERROR] За Pamac chroot build са необходими paru и devtools (mkarchroot, makechrootpkg)." >&2
         return 1
     fi
+
+    sudo pacman -Syu --noconfirm || return 1
 
     mkdir -p "${helper_build_dir}"
     cp -f "${pacman_conf}" "${helper_pacman_conf}"
@@ -1046,6 +1137,7 @@ build_target() {
         [ -d "${BASE_DIR}/branding" ] && cp -a "${BASE_DIR}/branding" "${payload_dir}/"
         [ -d "${BASE_DIR}/modules" ] && cp -a "${BASE_DIR}/modules" "${payload_dir}/"
         [ -d "${BASE_DIR}/scripts" ] && cp -a "${BASE_DIR}/scripts" "${payload_dir}/"
+        [ -d "${BASE_DIR}/oobe" ] && cp -a "${BASE_DIR}/oobe" "${payload_dir}/"
 
         # Bundle requested Plasma widgets in the live ISO and installer payload.
         local plasmoid_cache="${AUR_CACHE_DIR}/plasmoids"

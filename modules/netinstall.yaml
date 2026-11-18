@@ -140,12 +140,11 @@
     - libreoffice-fresh-bg
 
 - name: "📑 PDF и документи"
-  description: "Okular — мощен четец на PDF, e-book и комикси. KWrite — лек текстов редактор."
+  description: "Okular — мощен четец на PDF, e-book и комикси. (KWrite е част от Kate, който вече е в основните KDE приложения.)"
   selected: true
   critical: false
   packages:
     - okular
-    - kwrite
 
 - name: "🗂️ Управление на задачи и бележки"
   description: "Приложения за организация, GTD и бележки."
@@ -298,7 +297,7 @@
     - gitg
 
 - name: "🐋 Виртуализация и контейнери"
-  description: "VirtualBox за виртуални машини, Docker за контейнери и FreeRDP/LSW инструменти."
+  description: "VirtualBox за виртуални машини, Docker за контейнери и FreeRDP за отдалечен работен плот."
   selected: false
   critical: false
   packages:
@@ -306,7 +305,6 @@
     - docker
     - docker-compose
     - freerdp
-    - lsw-bin
 
 - name: "🐍 Програмни езици и среди"
   description: "Python с pip, Node.js с npm — основни runtime среди за разработка."
