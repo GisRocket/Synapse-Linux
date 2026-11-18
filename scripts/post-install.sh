@@ -408,18 +408,20 @@ if [ -f /etc/skel/.config/klassy/klassyrc ]; then
 fi
 
 # 10. Set Klassy as default widget style and apply Synapse Dark theme defaults
-mkdir -p /etc/skel/.config /etc/xdg
+mkdir -p /etc/skel/.config /etc/skel/.config/autostart /etc/xdg
 cat << 'EOF' > /etc/skel/.config/kdeglobals
 [General]
 ColorScheme=BreezeDark
 Name=Synapse Dark
 widgetStyle=klassy
-LookAndFeelPackage=synapse-dark
+LookAndFeelPackage=Synapse-Dark
 
 [Icons]
 Theme=breeze-dark
 
 [KDE]
+LookAndFeelPackage=Synapse-Dark
+widgetStyle=klassy
 AnimateMenu=true
 Font=Noto Sans,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
 Fixed=Noto Sans Mono,10,-1,0,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
@@ -442,15 +444,26 @@ EOF
 
 cat << 'EOF' > /etc/skel/.config/plasmarc
 [Theme]
-name=synapse
+name=breeze-dark
 wallpaper=/usr/share/backgrounds/synapse-linux-dark.png
 
 [Colors]
 Colors=BreezeDark
-
-[General]
-Theme=synapse
 EOF
+
+cat << 'EOF' > /etc/skel/.config/baloofilerc
+[Basic Settings]
+Indexing-Enabled=false
+EOF
+
+if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER/.config" ]; then
+    cp -af /etc/skel/.config/kdeglobals "/home/$FIRST_USER/.config/"
+    cp -af /etc/skel/.config/plasmarc "/home/$FIRST_USER/.config/"
+    cp -af /etc/skel/.config/baloofilerc "/home/$FIRST_USER/.config/"
+    mkdir -p "/home/$FIRST_USER/.config/autostart"
+    cp -af /etc/skel/.config/autostart/. "/home/$FIRST_USER/.config/autostart/"
+    chown -R "$FIRST_USER:$FIRST_USER" "/home/$FIRST_USER/.config" 2>/dev/null || true
+fi
 
 cat << 'EOF' > /etc/skel/.config/klassy/klassyrc
 [Global]
