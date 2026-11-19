@@ -459,6 +459,23 @@ fi
 # If invoked from a Windows/9p mount (e.g. /mnt/c/...), automatically sync the
 # canonical source files into the native ext4 workspace and re-exec from there
 # so pacstrap, mkarchiso, and POSIX symlinks/xattrs work natively.
+stage_sync_path() {
+    local src="$1" dst="$2"
+    if command -v rsync >/dev/null 2>&1; then
+        if [ -d "$src" ]; then
+            mkdir -p "$dst"
+            rsync -a --delete --no-owner --no-group --modify-window=2 "${src}/" "${dst}/"
+        else
+            mkdir -p "$(dirname "$dst")"
+            rsync -a --no-owner --no-group --modify-window=2 "$src" "$dst"
+        fi
+    else
+        rm -rf "$dst"
+        mkdir -p "$(dirname "$dst")"
+        cp -a "$src" "$dst"
+    fi
+}
+
 if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null | awk 'NR==2 {print $2}')" = "9p" ]; then
     EXT4_STAGE="${SYNAPSE_STAGE_DIR:-/home/builder/synapse/Synapse-Linux-master}"
     echo "[INFO] Изпълнение от каноничното хранилище (${REAL_BASE_DIR}); синхронизиране към ext4 работна директория (${EXT4_STAGE})..."
@@ -467,23 +484,28 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
                 branding modules scripts oobe synapse-shutdown installer-assets \
                 skel-config Synapse-Run; do
         if [ -e "${REAL_BASE_DIR}/${item}" ]; then
-            rm -rf "${EXT4_STAGE}/${item}"
-            cp -a "${REAL_BASE_DIR}/${item}" "${EXT4_STAGE}/${item}"
+            stage_sync_path "${REAL_BASE_DIR}/${item}" "${EXT4_STAGE}/${item}"
         fi
     done
-    for prof in x86_64-v2 x86_64-v3 arm64; do
+    case "${TARGET}" in
+        v2|x86_64-v2) stage_profiles=(x86_64-v2) ;;
+        v3|x86_64-v3) stage_profiles=(x86_64-v3) ;;
+        arm64|aarch64) stage_profiles=(arm64) ;;
+        *) stage_profiles=(x86_64-v2 x86_64-v3 arm64) ;;
+    esac
+    for prof in "${stage_profiles[@]}"; do
         for pfile in packages.x86_64 packages.aarch64 pacman.conf profiledef.sh grub efiboot syslinux airootfs; do
             if [ -e "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" ]; then
-                rm -rf "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
-                cp -a "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
+                stage_sync_path "${REAL_BASE_DIR}/build-profiles/${prof}/${pfile}" "${EXT4_STAGE}/build-profiles/${prof}/${pfile}"
             fi
         done
     done
     find "${EXT4_STAGE}/installer-assets" "${EXT4_STAGE}/modules" "${EXT4_STAGE}/scripts" \
          "${EXT4_STAGE}/oobe" "${EXT4_STAGE}/synapse-shutdown" "${EXT4_STAGE}/branding" \
-         "${EXT4_STAGE}/skel-config" "${EXT4_STAGE}/Synapse-Run" \
-         -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.mp4' ! -name '*.gif' ! -name '*.pyc' ! -name '*.so*' \
+         "${EXT4_STAGE}/Synapse-Run" \
+         -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.svg' ! -name '*.mp4' ! -name '*.gif' ! -name '*.pyc' ! -name '*.so*' \
          -exec sed -i 's/\r$//' {} + 2>/dev/null || true
+    sed -i 's/\r$//' "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/skel-config/.config/"* "${EXT4_STAGE}/skel-config/.config/autostart/"* 2>/dev/null || true
     chmod 0755 "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/scripts/"* \
                "${EXT4_STAGE}/Synapse-Run/synapse-run" \
                "${EXT4_STAGE}/installer-assets/airootfs/root/customize_airootfs.sh" \

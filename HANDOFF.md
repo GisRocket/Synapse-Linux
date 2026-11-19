@@ -69,14 +69,21 @@
     - Зареди до KDE Plasma 6 Wayland с чисти **бели икони** в Start менюто и system tray (`breeze-dark` / `Synapse-Dark` Look-and-Feel + премахната дублирана `KMix` икона), без останала икона `Install Synapse Linux`.
     - Измерено RAM потребление след login: **`1.5 GiB`** в KDE System Monitor (`Background Services` `995.5 MiB`, `Synapse Shutdown` `33.4 MiB`), `1.7 GiB` в `free -h` с отворени Konsole и System Monitor; активен `zram` (`/dev/zram0`, `3.8 GiB`, `zstd`), активен `earlyoom`, заето място на `/` (`Btrfs`) **`13 GiB`** (`12.5 GiB` в System Monitor).
     - Проверени в инсталираната система (`OK` в `$PATH`): `floorp`, `firefox`, `libreoffice`, `vlc`, `mpv`, `pamac-manager`, `octopi`, `btrfs-assistant`, `timeshift`, `grub-customizer`, `synapse-shutdown`, `synapse-run`, `synapse-oobe`.
-- **Допълнителни фиксове, приложени в изходния код (за следващия rebuild):**
+- **Приложени и вградени фиксове в последните ISO build-ове (`2026.11.19`):**
   - [oobe/synapse-oobe.py](oobe/synapse-oobe.py): премахнато непривилегированото `pacman -Sy` в `UpdateThread`; проверката за ъпдейти ползва директно `/usr/bin/checkupdates`.
   - [build-iso.sh](build-iso.sh): добавени `skel-config`, `Synapse-Run` и `build-profiles/*/airootfs` към `EXT4_STAGE` синхронизацията; подравнени `defaults` и `plasmarc` (`Theme=breeze-dark`, `name=breeze-dark`, `Synapse-Dark`) в `skel-config` и `build-profiles/x86_64-v{2,3}`.
   - Орязани излишни autostart процеси (`krunner` в `synapse-run.desktop`, `touchegg.desktop`, `baloofilerc`, `kmix`, `kalendarac`/`kalarm`, `nm-applet`, `konqy_preload`, `kgpg`, `pamac-tray-budgie`, `discover.notifier` и XFCE autostarts в Plasma).
   - [branding/synapse/slideshow.qml](branding/synapse/slideshow.qml): оправено припокриването на `"Инсталирай и започни"` върху текста под него (чрез `Column`) и нечетимият тъмен текст/правопис на първия слайд.
+- **Пълен End-to-End `Calamares` тест на `x86_64-v3` (`2026.11.19` ISO) в QEMU KVM (`-enable-kvm -cpu host`, UEFI):**
+  - Бележка за хипервайзора: под Windows с активен Hyper-V VirtualBox пада в режим `NEM` (`WinHvPlatform`) и спира `AVX`/`AVX2`/`FMA`/`F16C`/`XSAVE`/`OSXSAVE` за госта (което води до `SIGILL` `0x00000004` при `v3` `init`). Тестът е проведен с реално подаден `AVX2` през KVM.
+  - Чиста инсталация в `Calamares` до `All done.`, визуално потвърден новият `slideshow.qml` layout без застъпване и с четлив светъл текст.
+  - Чист рестарт от инсталирания диск (`ATTACH_ISO=0`) през GRUB и `synapse-bgrt` Plymouth (`cp --sparse=never -f` потвърден и за `vmlinuz-linux-cachyos`).
+  - Потвърдено в инсталираната система: `uname -r` = `7.3.4-1-cachyos`, `avx2` активен, чисти **бели икони** в Start менюто и system tray без дублиран `KMix`, `free -h`: **`1.6 GiB`** used / `3.8 GiB` total (с отворени System Monitor и Konsole), активен `zram` (`/dev/zram0`, `3.8 GiB`, `zstd`), активен `earlyoom`, `/` (`Btrfs`) `14 GiB` (`37%`), монтиран `SYNAPSE_RECOVERY` (`/RECOVERY`), `/usr/bin/checkupdates` работи нормално без root грешка (`1` наличен ъпдейт).
+  - Всички 13 проверени приложения са налични в `$PATH`: `floorp`, `firefox`, `libreoffice`, `vlc`, `mpv`, `pamac-manager`, `octopi`, `btrfs-assistant`, `timeshift`, `grub-customizer`, `synapse-shutdown`, `synapse-run`, `synapse-oobe`.
 - **Документация:** Добавена е секция `Building the ISO from Source` в началото на [INSTALL.md](INSTALL.md).
-- **Предстои (след GitHub push):**
-  - Чист rebuild на `x86_64-v2` (с последния `slideshow.qml` фикс), след това чист rebuild на `x86_64-v3` и финален End-to-End VirtualBox тест за `x86_64-v3` през `C:` SSD.
+- **Готови артефакти в WSL (`/home/builder/synapse/Synapse-Linux-master/out/`):**
+  - `Synapse-Linux-2026.08-x86_64-v2-2026.11.19-x86_64.iso` (`6.1G`, копиран и в `C:\Users\MartinByalov\Downloads\` за Rufus DD mode)
+  - `Synapse-Linux-2026.08-x86_64-v3-2026.11.19-x86_64.iso` (`6.3G`)
 
 ---
 
