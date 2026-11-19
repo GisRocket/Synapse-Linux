@@ -81,9 +81,12 @@
   - Потвърдено в инсталираната система: `uname -r` = `7.3.4-1-cachyos`, `avx2` активен, чисти **бели икони** в Start менюто и system tray без дублиран `KMix`, `free -h`: **`1.6 GiB`** used / `3.8 GiB` total (с отворени System Monitor и Konsole), активен `zram` (`/dev/zram0`, `3.8 GiB`, `zstd`), активен `earlyoom`, `/` (`Btrfs`) `14 GiB` (`37%`), монтиран `SYNAPSE_RECOVERY` (`/RECOVERY`), `/usr/bin/checkupdates` работи нормално без root грешка (`1` наличен ъпдейт).
   - Всички 13 проверени приложения са налични в `$PATH`: `floorp`, `firefox`, `libreoffice`, `vlc`, `mpv`, `pamac-manager`, `octopi`, `btrfs-assistant`, `timeshift`, `grub-customizer`, `synapse-shutdown`, `synapse-run`, `synapse-oobe`.
 - **Документация:** Добавена е секция `Building the ISO from Source` в началото на [INSTALL.md](INSTALL.md).
-- **Готови артефакти в WSL (`/home/builder/synapse/Synapse-Linux-master/out/`):**
-  - `Synapse-Linux-2026.08-x86_64-v2-2026.11.19-x86_64.iso` (`6.1G`, копиран и в `C:\Users\MartinByalov\Downloads\` за Rufus DD mode)
+- **Готови артефакти в WSL (`/home/builder/synapse/Synapse-Linux-master/out/`) и Windows (`C:\Users\MartinByalov\Downloads\`):**
+  - `Synapse-Linux-2026.08-x86_64-v2-2026.11.19-x86_64.iso` (`6.1G`)
   - `Synapse-Linux-2026.08-x86_64-v3-2026.11.19-x86_64.iso` (`6.3G`)
+- **Допълнително потвърдено след финалния `v2` (`2026.11.19`) rebuild:**
+  - Чист VirtualBox тест (с всички избрани опционални пакети) -> GRUB + Plymouth + Plasma 6 (`7.3.4-zen2-2-zen`), `free -h` = `1,6Gi` / `3,8Gi`, `zram` `3,8G`, `earlyoom` active, `checkupdates` = `0`, всички `13` приложения налични, чист `slideshow.qml`.
+  - Реална Dual Boot инсталация на физически лаптоп (NVMe + Windows BitLocker): потвърдено отделяне на `512 MiB FAT32` (`/boot/efi`, `boot` флаг) + `Btrfs` (`/`) до `Windows Boot Manager` (`200 MiB EFI`) без триене на Windows и добавено като детайлно ръководство в [INSTALL.md](INSTALL.md).
 
 ---
 
@@ -92,6 +95,6 @@
 1. **ARM (`build-profiles/arm64`):** Профилът е запазен непокътнат, но ARM build-овете са извън текущия обхват.
 2. **Dual Boot и хардуер (напр. HP EliteBook 745 G2 / AMD A10 PRO-7350B):**
    - `A10 PRO-7350B` (Kaveri/Steamroller) няма AVX2, затова за него трябва **`x86_64-v2`**.
-   - Реалният Dual Boot (до Windows или друг Linux) на физическа машина не е тестван в настоящата сесия (изисква изключен Secure Boot, изключен Windows Fast Startup и споделен EFI дял без форматиране).
+   - Реалният Dual Boot до Windows (`BitLocker` + `200 MiB Windows EFI` на NVMe) е потвърден на физически лаптоп чрез `Manual partitioning` (`512 MiB FAT32` `/boot/efi` + `Btrfs` `/` и `os-prober`); виж подробностите в [INSTALL.md](INSTALL.md).
 3. **Забележки за след това:** Akonadi процесите все още се стартират при заявка от KDE PIM модули (~`460 MiB`), но системата вече стои на `1.5 GiB` RAM при старт; при нужда може допълнително да се спре `StartServer=false` в `akonadiserverrc`. В `Synapse-Run/synapse-run` ред `330` алиасът `notepad` сочи към `kwrite` (в образа е наличен `kate`).
 4. **Git статус:** В репото има и предварителни промени по икони/теми; при commit трябва да се stage-ват само целевите файлове (без `AGENTS.md` или временни файлове).

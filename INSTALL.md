@@ -57,8 +57,13 @@ Before booting from USB on physical hardware:
 If installing alongside an existing operating system:
 
 1. **Windows only — Disable Fast Startup** (*Control Panel -> Power Options -> Choose what the power buttons do -> Uncheck "Turn on fast startup"*). Leaving Fast Startup enabled locks Windows NTFS partitions and can interfere with boot detection.
-2. **Disk encryption (BitLocker / LUKS):** Suspend or decrypt Windows BitLocker before resizing partitions, or shrink the existing OS partition in advance to leave at least **25–30 GiB of unallocated space** for Synapse Linux.
-3. **Check EFI System Partition (ESP):** Ensure the existing EFI partition (typically 100 MiB on Windows or 300–512 MiB on Linux) has at least ~30 MiB free for GRUB binaries. If space is tight when dual-booting multiple Linux distros, back up or clean unused EFI entries first.
+2. **Disk encryption (BitLocker / LUKS):**
+   - Linux/Calamares **cannot shrink a BitLocker-encrypted Windows partition** (`Resize/move failed`). Always shrink an encrypted Windows drive (`C:` or `D:`) from inside Windows first (**`Win + X` -> Disk Management -> Shrink Volume...**, e.g., `60000`–`74000` MB), leaving the new space **Unallocated** (do not format it in Windows).
+   - Keep your **BitLocker Recovery Key** handy (from your Microsoft account) before modifying boot entries or disabling Secure Boot, or suspend BitLocker for one reboot before booting Windows from GRUB for the first time.
+   - Alternatively, if you have a spare/empty secondary partition (such as an unused `D:` partition with no needed data), you can **Delete** it inside Calamares Manual Partitioning instead of shrinking `C:` (be sure to click **Revert All Changes** first if an unsuccessful shrink was previously queued).
+3. **Check EFI System Partition (ESP) size:** Calamares requires an EFI System Partition of **at least `512 MiB`**.
+   - Many OEM Windows laptops ship with a `100 MiB` or `200 MiB` Windows EFI partition (`Windows Boot Manager`).
+   - Do **not** shrink or format the existing Windows EFI partition. Instead, leave it untouched (**Keep**, with **no** Mount Point), and create a dedicated **`512 MiB` `FAT32`** EFI partition for Synapse Linux inside your unallocated space (see Option B below). UEFI GPT supports multiple EFI partitions cleanly.
 
 ## 5. Create a Bootable USB Drive
 
@@ -98,12 +103,16 @@ Boot from the USB drive into the Live Plasma session before modifying your disk:
 
 ### Option B: Dual Boot Alongside Windows or Another Linux Distribution
 
-1. In the **Partitions** step, choose **Install alongside** (to use unallocated space or shrink an existing partition) or **Manual partitioning**.
+1. In the **Partitions** step, choose **Install alongside** (only if Windows partitions are unencrypted) or **Manual partitioning** (required when Windows uses **BitLocker** or when separating the EFI partition).
 2. **Important for Manual Partitioning:**
-   - Mount the existing EFI System Partition at **`/boot/efi`** and choose **Keep** (do **NOT** format it, or existing bootloaders will be removed).
-   - Create/select a separate root partition for Synapse Linux mounted at **`/`** (Btrfs or ext4, at least 20 GiB). Do **not** format or overwrite the other OS's root/Windows partitions.
-   - Note: The automatic `SYNAPSE_RECOVERY` partition is only created in automated full-disk layout; alongside/manual installs skip it automatically.
-3. In **Software Selection**, ensure **`🪟 Поддръжка за Dual Boot (GRUB)` (`os-prober`)** remains checked so GRUB detects Windows Boot Manager and any other installed Linux distributions and adds them to the boot menu (`GRUB_TIMEOUT=5`).
+   - **Never click `New Partition Table`** and never format/delete existing Windows (`NTFS` / `BitLocker` / `Recovery`) partitions unless you intentionally cleared an empty secondary partition (e.g., an unused `D:` partition) for Linux.
+   - **EFI System Partition (`/boot/efi`):**
+     - If an existing EFI System Partition is **`>= 512 MiB`**, edit it, set Content to **`Keep`** (**do NOT format**), and mount it at **`/boot/efi`** with the `boot` flag.
+     - If Windows's EFI System Partition is **smaller than `512 MiB`** (commonly `100 MiB` or `200 MiB`), leave it **completely untouched** (no Mount Point) so Calamares does not warn about size. Instead, from your unallocated space, **Create** a **`512 MiB`** **`fat32`** partition mounted at **`/boot/efi`** with flag **`boot`**.
+   - **Root Partition (`/`):** From the remaining unallocated space (`>= 20–30 GiB`), **Create** a **`btrfs`** (or `ext4`) partition and set its Mount Point to **`/`** *(do **not** mount it as `/boot`)*.
+   - **Dual Boot Note:** Remember that the automatic 4 GiB `SYNAPSE_RECOVERY` partition is only created in full-disk Erase Disk installs; alongside/manual installs skip it automatically.
+3. In **Software Selection**, ensure **`🪟 Поддръжка за Dual Boot (GRUB)` (`os-prober`)** remains checked so GRUB detects Windows Boot Manager across EFI partitions and adds it to the boot menu (`GRUB_TIMEOUT=5`).
+4. On reboot, if your laptop firmware still boots directly into Windows, enter BIOS/UEFI Boot Order and move **Synapse Linux** above **Windows Boot Manager**.
 
 ## 8. Post-Install & First Boot
 
