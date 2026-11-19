@@ -327,7 +327,7 @@ class SynapseRunDialog(QWidget):
         elif cmd_lower == "cmd":
             raw_input = "konsole"
         elif cmd_lower == "notepad":
-            raw_input = "kwrite"
+            raw_input = "kate"
         elif cmd_lower == "calc":
             raw_input = "kcalc"
 

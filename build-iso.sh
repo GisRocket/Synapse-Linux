@@ -269,6 +269,20 @@ ensure_aarch64_qemu() {
         return 1
     fi
     echo "[INFO] ARM64 изпълнение през QEMU е активно (${qemu_path}; $(basename "${registration}"))."
+
+    if [ ! -d /usr/lib/grub/arm64-efi ]; then
+        echo "[INFO] Изтегляне на GRUB arm64-efi целеви модули от Arch Linux ARM..."
+        local grub_ver grub_url grub_tmp
+        grub_ver="$(pacman -Q grub 2>/dev/null | awk '{print $2}')"
+        grub_tmp="$(mktemp -d)"
+        grub_url="http://mirror.archlinuxarm.org/aarch64/core/grub-${grub_ver}-aarch64.pkg.tar.xz"
+        if curl -fsSL "${grub_url}" -o "${grub_tmp}/grub.pkg.tar.xz"; then
+            tar -xf "${grub_tmp}/grub.pkg.tar.xz" -C "${grub_tmp}" usr/lib/grub/arm64-efi
+            sudo cp -a "${grub_tmp}/usr/lib/grub/arm64-efi" /usr/lib/grub/
+        fi
+        rm -rf "${grub_tmp}"
+        [ -d /usr/lib/grub/arm64-efi ] || { echo "[ERROR] Липсва /usr/lib/grub/arm64-efi за ARM64 ISO." >&2; return 1; }
+    fi
 }
 
 # Build packages absent from the Arch Linux ARM repositories in an emulated
@@ -276,74 +290,218 @@ ensure_aarch64_qemu() {
 build_arm64_aur_packages() {
     local profile_build="$1" root="${AUR_CACHE_DIR}/aarch64-buildroot"
     local chroot_conf="${AUR_CACHE_DIR}/aarch64-pacman.conf"
-    local source_dir="${REAL_BASE_DIR}/paru" pkgdest repo_dir pkg
-    local -a missing=() packages=()
+    local pkgdest pkg cache_dir repo_dir target_local_repo
+    local -a missing=() uncached=() packages=()
     local dbpath="${AUR_CACHE_DIR}/aarch64-sync"
-    local run_id="$$"
 
-    require_commands pacstrap arch-chroot runuser || return 1
+    require_commands pacstrap arch-chroot runuser curl git || return 1
     sed -E '/^[[:space:]]*CacheDir[[:space:]]*=/d' "${profile_build}/pacman.conf" > "${chroot_conf}"
+    if ! grep -Eq '^[[:space:]]*LocalFileSigLevel[[:space:]]*=' "${chroot_conf}"; then
+        sed -i '/^\[options\]/a LocalFileSigLevel = Optional' "${chroot_conf}"
+    fi
 
-    mkdir -p "${dbpath}/sync"
+    mkdir -p "${dbpath}/sync" "${AUR_CACHE_DIR}/packages/arm64"
     sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sy --noconfirm || return 1
-    local available
-    available="$(sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sl | awk '{print $2}' | sort -u)" || return 1
+    local -A avail_map=()
+    local apkg
+    while IFS= read -r apkg; do
+        [ -n "${apkg}" ] && avail_map["${apkg}"]=1
+    done < <(
+        sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sl | awk '{print $2}'
+        sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sg | awk '{print $1}'
+    )
+    ((${#avail_map[@]})) || return 1
     while IFS= read -r pkg; do
         [ -n "${pkg}" ] || continue
-        [[ " ${available} " == *" ${pkg} "* ]] || missing+=("${pkg}")
-    done < <(awk '!/^[[:space:]]*#/ && NF {print $1}' "${profile_build}/packages.aarch64")
+        [ -n "${avail_map[${pkg}]:-}" ] || missing+=("${pkg}")
+    done < <(tr -d '\r' < "${profile_build}/packages.aarch64" | awk '!/^[[:space:]]*#/ && NF {print $1}')
 
     # These are host build tooling or x86-only packages, not ARM ISO payload.
     local filtered=()
     for pkg in "${missing[@]}"; do
-        case "${pkg}" in archiso|nvidia-settings|wine-staging|paru-debug) continue ;; esac
+        case "${pkg}" in archiso|nvidia-dkms|nvidia-settings|wine-staging|paru-debug) continue ;; esac
         filtered+=("${pkg}")
     done
     missing=("${filtered[@]}")
-    ((${#missing[@]})) || return 0
 
-    # Arch Linux ARM's official packages are signed by this key, but it is
-    # not always fully trusted by a fresh Arch host keyring. Verify and locally
-    # trust the published full fingerprint before pacstrap verifies packages.
-    sudo pacman-key --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
-    sudo pacman-key --lsign-key 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+    # Ensure build order puts shared AUR dependencies first so dependent builds
+    # resolve cleanly inside the emulated chroot.
+    local -a ordered=()
+    for priority_pkg in paru inputactions-ctl libpamac-aur envycontrol calamares-git; do
+        for pkg in "${missing[@]}"; do
+            [ "${pkg}" = "${priority_pkg}" ] && ordered+=("${pkg}")
+        done
+    done
+    for pkg in "${missing[@]}"; do
+        case "${pkg}" in paru|inputactions-ctl|libpamac-aur|envycontrol|calamares-git) continue ;; esac
+        ordered+=("${pkg}")
+    done
+    missing=("${ordered[@]}")
 
-    if [ ! -f "${root}/.synapse-aarch64-bootstrap" ]; then
-        mkdir -p "${root}"
-        sudo pacstrap -C "${chroot_conf}" -M "${root}" base-devel git sudo || return 1
-        sudo touch "${root}/.synapse-aarch64-bootstrap"
+    for pkg in "${missing[@]}"; do
+        cache_dir="${AUR_CACHE_DIR}/packages/arm64/${pkg}"
+        if ! compgen -G "${cache_dir}/*.pkg.tar.*" >/dev/null; then
+            uncached+=("${pkg}")
+        fi
+    done
+
+    if ((${#uncached[@]})); then
+        # Arch Linux ARM's official packages are signed by this key, but it is
+        # not always fully trusted by a fresh Arch host keyring. Verify and locally
+        # trust the published full fingerprint before pacstrap verifies packages.
+        sudo pacman-key --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+        sudo pacman-key --lsign-key 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+
+        if [ ! -f "${root}/.synapse-aarch64-bootstrap" ]; then
+            mkdir -p "${root}"
+            sudo pacstrap -C "${chroot_conf}" -M "${root}" base-devel git sudo || return 1
+            sudo touch "${root}/.synapse-aarch64-bootstrap"
+        fi
+        sudo install -m 0644 "${chroot_conf}" "${root}/etc/pacman.conf"
+        sudo rm -f "${root}/var/lib/pacman/db.lck"
+        if grep -Eq '^[[:space:]]*#?[[:space:]]*MAKEFLAGS=' "${root}/etc/makepkg.conf"; then
+            sudo sed -i -E "s|^[[:space:]]*#?[[:space:]]*MAKEFLAGS=.*|MAKEFLAGS=\"-j${BUILD_JOBS}\"|" "${root}/etc/makepkg.conf"
+        else
+            printf '\nMAKEFLAGS="-j%s"\n' "${BUILD_JOBS}" | sudo tee -a "${root}/etc/makepkg.conf" >/dev/null
+        fi
+        sudo arch-chroot "${root}" /usr/bin/pacman -Syu --noconfirm || return 1
+        if ! sudo arch-chroot "${root}" /usr/bin/id aurbuild >/dev/null 2>&1; then
+            sudo arch-chroot "${root}" /usr/bin/useradd -m -s /bin/bash aurbuild || return 1
+        fi
+        printf '%s\n' 'aurbuild ALL=(ALL) NOPASSWD: ALL' | sudo tee "${root}/etc/sudoers.d/90-aurbuild" >/dev/null
+        sudo chmod 0440 "${root}/etc/sudoers.d/90-aurbuild"
+
+        # Bootstrap paru inside the aarch64 buildroot using root pacman -U (never sudo inside QEMU binfmt).
+        if [ ! -x "${root}/usr/bin/paru" ]; then
+            local paru_cache="${AUR_CACHE_DIR}/packages/arm64/paru"
+            mkdir -p "${paru_cache}"
+            sudo mkdir -p "${root}/var/cache/synapse-aur/install-paru"
+            sudo cp -f "${paru_cache}"/paru-*.pkg.tar.* "${root}/var/cache/synapse-aur/install-paru/"
+            sudo arch-chroot "${root}" /usr/bin/bash -lc 'pacman -U --noconfirm /var/cache/synapse-aur/install-paru/paru-*.pkg.tar.*' || return 1
+        fi
+
+        local -A arm64_visited=()
+        build_arm64_one() {
+            local target_pkg="$1"
+            [ -n "${arm64_visited[${target_pkg}]:-}" ] && return 0
+            arm64_visited["${target_pkg}"]=1
+
+            local pkg_cache="${AUR_CACHE_DIR}/packages/arm64/${target_pkg}"
+            mkdir -p "${pkg_cache}"
+            if compgen -G "${pkg_cache}/*.pkg.tar.*" >/dev/null; then
+                sudo mkdir -p "${root}/var/cache/synapse-aur/install-${target_pkg}"
+                sudo cp -f "${pkg_cache}"/*.pkg.tar.* "${root}/var/cache/synapse-aur/install-${target_pkg}/"
+                sudo arch-chroot "${root}" /usr/bin/pacman -U --needed --noconfirm "${root}/var/cache/synapse-aur/install-${target_pkg}"/*.pkg.tar.* 2>/dev/null || \
+                    sudo arch-chroot "${root}" /usr/bin/bash -lc "pacman -U --needed --noconfirm /var/cache/synapse-aur/install-${target_pkg}/*.pkg.tar.* || true"
+                return 0
+            fi
+
+            echo "[INFO] ARM64 build на пакет ${target_pkg} (sudo-free QEMU chroot)..."
+            local pkgbase="${target_pkg}" src_dir="/home/aurbuild/src-${target_pkg}" pkgdest="/var/cache/synapse-aur/arm64-${target_pkg}"
+            sudo rm -rf "${root}${src_dir}" "${root}${pkgdest}"
+            sudo install -d -m 0755 "${root}${pkgdest}"
+
+            if [[ "${target_pkg}" =~ ^(reflector|hwinfo|chntpw)$ ]] && \
+               curl -fsSL "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}/-/raw/main/PKGBUILD" 2>/dev/null | grep -q '^pkgname='; then
+                sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}.git" "${root}${src_dir}" || return 1
+            else
+                pkgbase="$(python3 -c 'import json,sys,urllib.request,urllib.parse
+q=urllib.parse.quote(sys.argv[1])
+d=json.loads(urllib.request.urlopen(f"https://aur.archlinux.org/rpc/v5/info?arg[]={q}",timeout=15).read().decode())
+res=d.get("results",[])
+print(res[0]["PackageBase"] if res else sys.argv[1])' "${target_pkg}")"
+                sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/aur.git" -b "${pkgbase}" "${root}${src_dir}" 2>/dev/null || \
+                    sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/${pkgbase}.git" "${root}${src_dir}" || return 1
+            fi
+
+            sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild "${src_dir}" "${pkgdest}" || return 1
+            local srcinfo
+            srcinfo="$(sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/bash -lc "cd ${src_dir} && makepkg --printsrcinfo")" || return 1
+
+            # Import any validpgpkeys into aurbuild keyring before makepkg
+            local pgpkeys
+            pgpkeys="$(printf '%s\n' "${srcinfo}" | awk -F' = ' '/^[[:space:]]*validpgpkeys = /{print $2}')"
+            if [ -n "${pgpkeys}" ]; then
+                for k in ${pgpkeys}; do
+                    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env HOME=/home/aurbuild \
+                        gpg --keyserver keyserver.ubuntu.com --recv-keys "${k}" 2>/dev/null || true
+                done
+            fi
+
+            # Collect all deps/makedeps and install repo vs AUR dependencies cleanly as root
+            local -a all_deps=() repo_deps=() aur_deps=()
+            mapfile -t all_deps < <(printf '%s\n' "${srcinfo}" | awk -F' = ' '
+                /^[[:space:]]*(depends|makedepends|checkdepends|depends_aarch64|makedepends_aarch64|checkdepends_aarch64) = / {
+                    d=$2; sub(/[><=].*$/, "", d); if (d != "" && d !~ /\.so/) print d
+                }' | sort -u)
+
+            if ((${#all_deps[@]})); then
+                local dep
+                for dep in "${all_deps[@]}"; do
+                    if sudo arch-chroot "${root}" /usr/bin/pacman -T "${dep}" >/dev/null 2>&1; then
+                        continue
+                    fi
+                    if sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Si "${dep}" >/dev/null 2>&1 || \
+                       sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sp "${dep}" >/dev/null 2>&1 || \
+                       sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Ssq "^${dep}$" >/dev/null 2>&1; then
+                        repo_deps+=("${dep}")
+                    else
+                        # Check if a virtual provide in ALARM satisfies dep before treating as AUR
+                        if sudo arch-chroot "${root}" /usr/bin/pacman -Ssq "^${dep}$" >/dev/null 2>&1; then
+                            repo_deps+=("${dep}")
+                        else
+                            aur_deps+=("${dep}")
+                        fi
+                    fi
+                done
+            fi
+
+            if ((${#repo_deps[@]})); then
+                sudo arch-chroot "${root}" /usr/bin/pacman -S --needed --noconfirm --asdeps "${repo_deps[@]}" || return 1
+            fi
+            for dep in "${aur_deps[@]}"; do
+                build_arm64_one "${dep}" || return 1
+            done
+
+            # Build strictly with --nodeps (--noconfirm --nocheck) so makepkg never calls setuid sudo inside QEMU
+            sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+                HOME=/home/aurbuild GIT_TERMINAL_PROMPT=0 PKGDEST="${pkgdest}" \
+                /usr/bin/bash -lc "cd ${src_dir} && makepkg -A --nodeps --noconfirm --nocheck" || return 1
+
+            sudo find "${root}${pkgdest}" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*-debug-*' -exec cp -f '{}' "${pkg_cache}/" \; || return 1
+            if compgen -G "${pkg_cache}/*.pkg.tar.*" >/dev/null; then
+                sudo arch-chroot "${root}" /usr/bin/bash -lc \
+                    "pacman -U --noconfirm ${pkgdest}/*.pkg.tar.* || true"
+            fi
+        }
+
+        for pkg in "${uncached[@]}"; do
+            [ "${pkg}" != "paru" ] || continue
+            build_arm64_one "${pkg}" || return 1
+        done
+
+        sudo arch-chroot "${root}" /usr/bin/bash -lc 'gpgconf --kill all || true; pkill -9 gpg-agent dirmngr || true' >/dev/null 2>&1 </dev/null || true
     fi
-    sudo install -m 0644 "${chroot_conf}" "${root}/etc/pacman.conf"
-    sudo arch-chroot "${root}" /usr/bin/pacman -Sy --noconfirm || return 1
-    if ! sudo arch-chroot "${root}" /usr/bin/id aurbuild >/dev/null 2>&1; then
-        sudo arch-chroot "${root}" /usr/bin/useradd -m -s /bin/bash aurbuild || return 1
-    fi
-    printf '%s\n' 'aurbuild ALL=(ALL) NOPASSWD: ALL' | sudo tee "${root}/etc/sudoers.d/90-aurbuild" >/dev/null
-    sudo chmod 0440 "${root}/etc/sudoers.d/90-aurbuild"
-
-    sudo install -d "${root}/home/aurbuild/paru" "${root}/var/cache/synapse-aur/${run_id}"
-    sudo install -m 0644 "${source_dir}/PKGBUILD" "${root}/home/aurbuild/paru/PKGBUILD" || return 1
-    sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild \
-        /home/aurbuild/paru "/var/cache/synapse-aur/${run_id}" || return 1
-    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
-        HOME=/home/aurbuild PKGDEST="/var/cache/synapse-aur/${run_id}" \
-        /usr/bin/bash -lc 'cd /home/aurbuild/paru && makepkg --syncdeps --noconfirm' || return 1
-    pkgdest="/var/cache/synapse-aur/${run_id}"
-    sudo arch-chroot "${root}" /usr/bin/bash -lc \
-        "pacman -U --noconfirm \"${pkgdest}\"/paru-*-aarch64.pkg.tar.*" || return 1
-
-    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
-        HOME=/home/aurbuild PKGDEST="${pkgdest}" /usr/bin/paru \
-        -S --needed --noconfirm --skipreview "${missing[@]}" || return 1
 
     repo_dir="${profile_build}/local-repo"
     mkdir -p "${repo_dir}"
-    sudo find "${root}${pkgdest}" -maxdepth 1 -type f -name '*-aarch64.pkg.tar.*' -exec cp -f '{}' "${repo_dir}/" \; || return 1
+    sudo find "${AUR_CACHE_DIR}/packages/arm64" -type f -name '*.pkg.tar.*' ! -name '*.sig' ! -name '*-debug-*' -exec cp -f '{}' "${repo_dir}/" \;
     mapfile -t packages < <(find "${repo_dir}" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*.sig' -print)
-    ((${#packages[@]})) || { echo "[ERROR] AUR helper-ът не генерира ARM64 пакети." >&2; return 1; }
+    ((${#packages[@]})) || { echo "[ERROR] ARM64 local-repo е празно." >&2; return 1; }
     repo-add "${repo_dir}/local-repo.db.tar.gz" "${packages[@]}" || return 1
     ensure_symlink local-repo.db.tar.gz "${repo_dir}/local-repo.db"
+    [ ! -f "${repo_dir}/local-repo.files.tar.gz" ] || ensure_symlink local-repo.files.tar.gz "${repo_dir}/local-repo.files"
     printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file://%s\n' "${repo_dir}" >> "${profile_build}/pacman.conf"
+
+    target_local_repo="${profile_build}/airootfs/usr/share/synapse-local-repo"
+    mkdir -p "${target_local_repo}" "${profile_build}/airootfs/usr/local/share/synapse-installer"
+    cp -a "${repo_dir}"/local-repo.db* "${repo_dir}"/local-repo.files* "${target_local_repo}/" 2>/dev/null || true
+    if [ -f "${BASE_DIR}/build-profiles/arm64/pacman.conf" ]; then
+        cp -f "${BASE_DIR}/build-profiles/arm64/pacman.conf" \
+            "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+        printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file:///usr/share/synapse-local-repo\n' \
+            >> "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+    fi
 }
 
 # mkarchiso may leave mounts under either the bind-mount alias or the real
@@ -505,7 +663,12 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
          "${EXT4_STAGE}/Synapse-Run" \
          -type f ! -name '*.png' ! -name '*.jpg' ! -name '*.svg' ! -name '*.mp4' ! -name '*.gif' ! -name '*.pyc' ! -name '*.so*' \
          -exec sed -i 's/\r$//' {} + 2>/dev/null || true
-    sed -i 's/\r$//' "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/skel-config/.config/"* "${EXT4_STAGE}/skel-config/.config/autostart/"* 2>/dev/null || true
+    sed -i 's/\r$//' "${EXT4_STAGE}/build-iso.sh" \
+        "${EXT4_STAGE}/skel-config/.config/"* \
+        "${EXT4_STAGE}/skel-config/.config/autostart/"* \
+        "${EXT4_STAGE}/build-profiles/"*/airootfs/usr/local/bin/* \
+        "${EXT4_STAGE}/build-profiles/"*/airootfs/etc/skel/.local/bin/* \
+        "${EXT4_STAGE}/Synapse-Run/"* 2>/dev/null || true
     chmod 0755 "${EXT4_STAGE}/build-iso.sh" "${EXT4_STAGE}/scripts/"* \
                "${EXT4_STAGE}/Synapse-Run/synapse-run" \
                "${EXT4_STAGE}/installer-assets/airootfs/root/customize_airootfs.sh" \
@@ -553,8 +716,7 @@ setup_profile_config() {
             sed -i 's/linux /linux-zen /g' "${pkg_file}" 2>/dev/null || true
             ;;
         arm64)
-            sed -i 's/linux-cachyos/linux/g' "${pkg_file}" 2>/dev/null || true
-            sed -i 's/linux-zen/linux/g' "${pkg_file}" 2>/dev/null || true
+            true
             ;;
     esac
 
@@ -580,7 +742,7 @@ setup_profile_config() {
                 ;;
             arm64)
                 sed -i \
-                    -e 's#^kernel: .*#kernel: "/vmlinuz-linux"#' \
+                    -e 's#^kernel: .*#kernel: "/Image"#' \
                     -e 's#^img: .*#img: "/initramfs-linux.img"#' \
                     -e 's#^fallback: .*#fallback: "/initramfs-linux-fallback.img"#' \
                     "${bootloader_config}"
@@ -606,7 +768,10 @@ setup_profile_config() {
                 ;;
             arm64)
                 sed -i \
-                    -e 's#/vmlinuz-linux[^"]*#/vmlinuz-linux#g' \
+                    -e 's#/arch/x86_64/#/arch/aarch64/#g' \
+                    -e 's#/boot/x86_64/#/boot/aarch64/#g' \
+                    -e 's#/vmlinuz-linux[^"]*#/vmlinuz-linux-aarch64#g' \
+                    -e 's#destination: "/boot/.*"#destination: "/boot/Image"#' \
                     "${unpackfs_config}"
                 ;;
         esac
@@ -1146,6 +1311,11 @@ build_target() {
     if [ "${target}" = "x86_64-v3" ] || [ "${target}" = "x86_64-v2" ] || [ "${target}" = "arm64" ]; then
         mkdir -p "${profile_build}/airootfs"
         [ -d "${BASE_DIR}/installer-assets/airootfs" ] && cp -a "${BASE_DIR}/installer-assets/airootfs/." "${profile_build}/airootfs/"
+        if [ -f "${BASE_DIR}/Synapse-Run/synapse-run" ]; then
+            install -d -m 0755 "${profile_build}/airootfs/usr/local/bin" "${profile_build}/airootfs/etc/skel/.local/bin"
+            install -m 0755 "${BASE_DIR}/Synapse-Run/synapse-run" "${profile_build}/airootfs/usr/local/bin/synapse-run"
+            install -m 0755 "${BASE_DIR}/Synapse-Run/synapse-run" "${profile_build}/airootfs/etc/skel/.local/bin/synapse-run"
+        fi
 
         if [ "${target}" = "x86_64-v2" ]; then
             # The compatibility ISO is Arch/Chaotic only. Strip the CachyOS

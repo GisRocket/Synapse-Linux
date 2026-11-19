@@ -49,12 +49,12 @@ passwd -d synapse 2>/dev/null || true
 
 # Configure sudoers for passwordless root, synapse user, and wheel group access
 mkdir -p /etc/sudoers.d
-cat << 'EOF' > /etc/sudoers.d/10-liveuser
+cat << 'EOF' > /etc/sudoers.d/10-liveuse
 synapse ALL=(ALL) NOPASSWD: ALL
 root ALL=(ALL) NOPASSWD: ALL
 %wheel ALL=(ALL) NOPASSWD: ALL
 EOF
-chmod 0440 /etc/sudoers.d/10-liveuser
+chmod 0440 /etc/sudoers.d/10-liveuse
 chmod 0750 /etc/sudoers.d
 
 # 2. Synchronize custom Calamares configuration to /etc/calamares
@@ -121,6 +121,9 @@ fi
 if command -v pacman-key >/dev/null 2>&1; then
     pacman-key --init 2>/dev/null || true
 pacman_keyrings=(archlinux)
+if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then
+    pacman_keyrings+=(archlinuxarm)
+fi
 if [ -f /usr/share/pacman/keyrings/cachyos.gpg ]; then
     pacman_keyrings+=(cachyos)
 fi
@@ -409,6 +412,18 @@ if command -v mkinitcpio >/dev/null 2>&1; then
     mkinitcpio -P
 fi
 
+# Arch Linux ARM's linux-aarch64 installs /boot/Image and /boot/initramfs-linux.img,
+# whereas mkarchiso copies /boot/vmlinuz-* and arm64/grub/grub.cfg boots
+# vmlinuz-linux-aarch64 + initramfs-linux-aarch64.img.
+if [ "$(uname -m)" = "aarch64" ]; then
+    if [ -e /boot/Image ]; then
+        cp -fL /boot/Image /boot/vmlinuz-linux-aarch64
+    fi
+    if [ -e /boot/initramfs-linux.img ]; then
+        cp -fL /boot/initramfs-linux.img /boot/initramfs-linux-aarch64.img
+    fi
+fi
+
 # The live image has an uninitialized machine-id, so systemd would run systemd-firstboot and
 # wait for timezone/locale/root-password input on a muted console (shows as a black screen).
 # Mask it; the installed system gets a real machine-id from Calamares.
@@ -418,7 +433,11 @@ ln -sfn /dev/null /etc/systemd/system/systemd-firstboot.service
 # "no servers configured for repository" in the live and in the installed system.
 # Enable the official geo-redirecting mirror plus one fallback at the top of the list.
 if [ -f /etc/pacman.d/mirrorlist ] && ! grep -q '^Server' /etc/pacman.d/mirrorlist; then
-    { printf '%s\n' 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' 'Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch' ''; cat /etc/pacman.d/mirrorlist; } > /etc/pacman.d/mirrorlist.new && mv /etc/pacman.d/mirrorlist.new /etc/pacman.d/mirrorlist
+    if [ "$(uname -m)" = "aarch64" ]; then
+        { printf '%s\n' 'Server = http://mirror.archlinuxarm.org/$arch/$repo' ''; cat /etc/pacman.d/mirrorlist; } > /etc/pacman.d/mirrorlist.new && mv /etc/pacman.d/mirrorlist.new /etc/pacman.d/mirrorlist
+    else
+        { printf '%s\n' 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' 'Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch' ''; cat /etc/pacman.d/mirrorlist; } > /etc/pacman.d/mirrorlist.new && mv /etc/pacman.d/mirrorlist.new /etc/pacman.d/mirrorlist
+    fi
 fi
 
 # 12. Enable desktop services that are meaningful in a live Plasma system.

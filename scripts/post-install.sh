@@ -162,7 +162,7 @@ if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER" ]; then
     usermod -a -G input "$FIRST_USER" 2>/dev/null || true
 fi
 
-# 2b. The installed system uses normal sudo rules: wheel members must enter their
+# 2b. The installed system uses normal sudo rules: wheel members must enter thei
 # password. Remove the passwordless rules that exist only for the live session.
 mkdir -p /etc/sudoers.d
 rm -f /etc/sudoers.d/10-liveuser /etc/sudoers.d/10-synapse-nopasswd
@@ -221,12 +221,12 @@ systemctl disable --now synapse-oobe.service 2>/dev/null || true
 if [ -x /usr/local/sbin/synapse-fix-boost-python ]; then
     /usr/local/sbin/synapse-fix-boost-python || true
 fi
-# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigger
+# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigge
 # GRUB "premature end of file" errors on EFI boot.
 cp --sparse=never -f /usr/lib/modules/*cachyos*/vmlinuz /boot/vmlinuz-linux-cachyos 2>/dev/null || true
 cp --sparse=never -f /usr/lib/modules/*zen*/vmlinuz /boot/vmlinuz-linux-zen 2>/dev/null || true
 cp --sparse=never -f /usr/lib/modules/*arch*/vmlinuz /boot/vmlinuz-linux 2>/dev/null || true
-for kimg in /boot/vmlinuz-*; do
+for kimg in /boot/vmlinuz-* /boot/Image; do
     [ -f "$kimg" ] || continue
     cp --sparse=never -f "$kimg" "${kimg}.tmp" && mv -f "${kimg}.tmp" "$kimg" || true
 done
@@ -597,15 +597,15 @@ if command -v kpatch >/dev/null 2>&1; then
     fi
 fi
 
-# 14. Deploy Touchégg configuration and control-center helper
+# 14. Deploy Touchégg configuration and control-center helpe
 mkdir -p /etc/touchegg /usr/local/bin
 if [ -f /etc/skel/.config/touchegg/touchegg.conf ]; then
     cp -f /etc/skel/.config/touchegg/touchegg.conf /etc/touchegg/touchegg.conf 2>/dev/null || true
 fi
 for src in "/usr/local/share/synapse-installer/calamares/bin/synapse-control-center" "/usr/local/bin/synapse-control-center"; do
     if [ -f "$src" ]; then
-        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-center
-        chmod 0755 /usr/local/bin/synapse-control-center
+        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-cente
+        chmod 0755 /usr/local/bin/synapse-control-cente
         break
     fi
 done

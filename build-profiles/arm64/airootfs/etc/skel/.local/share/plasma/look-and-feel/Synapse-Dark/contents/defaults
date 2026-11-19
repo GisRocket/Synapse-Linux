@@ -5,7 +5,7 @@ cursorTheme=Breeze_Light
 ColorScheme=BreezeDark
 
 [kdeglobals][Icons]
-Theme=klassy-dark
+Theme=breeze-dark
 
 [kdeglobals][KDE]
 widgetStyle=Klassy
@@ -21,4 +21,4 @@ library=org.kde.klassy
 theme=Klassy
 
 [plasmarc][Theme]
-name=breeze-alphablack
+name=breeze-dark

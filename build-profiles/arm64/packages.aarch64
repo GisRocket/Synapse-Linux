@@ -62,7 +62,6 @@ ffmpeg
 ffmpegthumbs
 filelight
 firefox
-firmware-qualcomm
 flatpak
 flatpak-kcm
 foomatic-db-engine
@@ -274,7 +273,6 @@ network-manager-applet
 networkmanager
 nmap
 ntfs-3g
-nvidia-dkms
 nvidia-utils
 nvme-cli
 ocean-sound-theme
@@ -347,7 +345,7 @@ smartmontools
 snap-pac
 snapd
 snapper
-snapper-gui
+snapper-gui-git
 sof-firmware
 spectacle
 speech-dispatcher
@@ -454,3 +452,18 @@ yakuake
 yay
 zanshin
 zram-generator
+archlinuxarm-keyring
+btrfsmaintenance
+calamares-git
+compsize
+earlyoom
+envycontrol
+floorp-bin
+kwin-scripts-kzones
+libreoffice-fresh-bg
+noto-fonts
+noto-fonts-emoji
+plasma-meta
+plasma6-applets-optimus-gpu-switcher-git
+timeshift
+ttf-liberation
