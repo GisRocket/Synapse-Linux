@@ -384,7 +384,6 @@ vulkan-swrast
 vulkan-virtio
 webrtc-audio-processing
 wget
-winetricks
 wireguard-tools
 wireplumber
 x264

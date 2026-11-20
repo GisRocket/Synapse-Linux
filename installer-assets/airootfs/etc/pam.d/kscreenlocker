@@ -10,7 +10,6 @@
 
 -auth     sufficient  pam_fprintd.so
 -auth     sufficient  pam_howdy.so
-auth      sufficient  pam_permit.so
 auth      include     system-auth
 account   include     system-auth
 password  include     system-auth

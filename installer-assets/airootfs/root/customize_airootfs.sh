@@ -49,12 +49,12 @@ passwd -d synapse 2>/dev/null || true
 
 # Configure sudoers for passwordless root, synapse user, and wheel group access
 mkdir -p /etc/sudoers.d
-cat << 'EOF' > /etc/sudoers.d/10-liveuse
+cat << 'EOF' > /etc/sudoers.d/10-liveuser
 synapse ALL=(ALL) NOPASSWD: ALL
 root ALL=(ALL) NOPASSWD: ALL
 %wheel ALL=(ALL) NOPASSWD: ALL
 EOF
-chmod 0440 /etc/sudoers.d/10-liveuse
+chmod 0440 /etc/sudoers.d/10-liveuser
 chmod 0750 /etc/sudoers.d
 
 # 2. Synchronize custom Calamares configuration to /etc/calamares

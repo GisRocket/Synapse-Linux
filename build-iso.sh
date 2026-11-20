@@ -401,7 +401,7 @@ build_arm64_aur_packages() {
             sudo rm -rf "${root}${src_dir}" "${root}${pkgdest}"
             sudo install -d -m 0755 "${root}${pkgdest}"
 
-            if [[ "${target_pkg}" =~ ^(reflector|hwinfo|chntpw)$ ]] && \
+            if [[ "${target_pkg}" =~ ^(reflector|hwinfo|chntpw|libx86emu)$ ]] && \
                curl -fsSL "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}/-/raw/main/PKGBUILD" 2>/dev/null | grep -q '^pkgname='; then
                 sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}.git" "${root}${src_dir}" || return 1
             else
@@ -409,22 +409,48 @@ build_arm64_aur_packages() {
 q=urllib.parse.quote(sys.argv[1])
 d=json.loads(urllib.request.urlopen(f"https://aur.archlinux.org/rpc/v5/info?arg[]={q}",timeout=15).read().decode())
 res=d.get("results",[])
-print(res[0]["PackageBase"] if res else sys.argv[1])' "${target_pkg}")"
-                sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/aur.git" -b "${pkgbase}" "${root}${src_dir}" 2>/dev/null || \
-                    sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/${pkgbase}.git" "${root}${src_dir}" || return 1
+print(res[0]["PackageBase"] if res else "")' "${target_pkg}")"
+                if [ -n "${pkgbase}" ]; then
+                    sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/aur.git" -b "${pkgbase}" "${root}${src_dir}" 2>/dev/null || \
+                        sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://aur.archlinux.org/${pkgbase}.git" "${root}${src_dir}" || return 1
+                elif curl -fsSL "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}/-/raw/main/PKGBUILD" 2>/dev/null | grep -q '^pkgname='; then
+                    pkgbase="${target_pkg}"
+                    sudo env GIT_TERMINAL_PROMPT=0 git clone --depth 1 "https://gitlab.archlinux.org/archlinux/packaging/packages/${target_pkg}.git" "${root}${src_dir}" || return 1
+                else
+                    echo "[ERROR] Пакетът ${target_pkg} не е намерен нито в AUR, нито в Arch GitLab."
+                    return 1
+                fi
+            fi
+
+            if [[ "${pkgbase}" == "howdy-git" && -f "${root}${src_dir}/PKGBUILD" ]]; then
+                # Upstream boltgolt/howdy moved meson.build under howdy/howdy/
+                sudo sed -i \
+                    -e 's|"$_pkgbase" "$_pkgbase/build"|"$_pkgbase/howdy" "$_pkgbase/build"|g' \
+                    -e 's|arch-meson "$_pkgbase" build|arch-meson "$_pkgbase/howdy" build|g' \
+                    "${root}${src_dir}/PKGBUILD"
+            fi
+
+            if [[ "${pkgbase}" == "p7zip-gui" && -f "${root}${src_dir}/PKGBUILD" ]]; then
+                sudo sed -i 's|makefile\.linux_x86_asm_gcc_4\.X|makefile.linux_any_cpu_gcc_4.X|g' "${root}${src_dir}/PKGBUILD"
             fi
 
             sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild "${src_dir}" "${pkgdest}" || return 1
             local srcinfo
             srcinfo="$(sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/bash -lc "cd ${src_dir} && makepkg --printsrcinfo")" || return 1
 
-            # Import any validpgpkeys into aurbuild keyring before makepkg
-            local pgpkeys
+            # Import any validpgpkeys into aurbuild keyring before makepkg; fall back to --skippgpcheck if keyserver lacks dead key
+            local pgpkeys extra_makepkg_flags=""
             pgpkeys="$(printf '%s\n' "${srcinfo}" | awk -F' = ' '/^[[:space:]]*validpgpkeys = /{print $2}')"
             if [ -n "${pgpkeys}" ]; then
                 for k in ${pgpkeys}; do
                     sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env HOME=/home/aurbuild \
-                        gpg --keyserver keyserver.ubuntu.com --recv-keys "${k}" 2>/dev/null || true
+                        gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "${k}" 2>/dev/null || \
+                    sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env HOME=/home/aurbuild \
+                        gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys "${k}" 2>/dev/null || true
+                    if ! sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env HOME=/home/aurbuild \
+                        gpg --list-keys "${k}" >/dev/null 2>&1; then
+                        extra_makepkg_flags="--skippgpcheck"
+                    fi
                 done
             fi
 
@@ -464,9 +490,41 @@ print(res[0]["PackageBase"] if res else sys.argv[1])' "${target_pkg}")"
             done
 
             # Build strictly with --nodeps (--noconfirm --nocheck) so makepkg never calls setuid sudo inside QEMU
-            sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
-                HOME=/home/aurbuild GIT_TERMINAL_PROMPT=0 PKGDEST="${pkgdest}" \
-                /usr/bin/bash -lc "cd ${src_dir} && makepkg -A --nodeps --noconfirm --nocheck" || return 1
+            if [[ "${pkgbase}" == "hwinfo" ]]; then
+                # hwinfo check_hd takes >1h single-threaded under QEMU; run native x86_64 codegen once for ASCII hd_ids*.h tables
+                sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+                    HOME=/home/aurbuild GIT_TERMINAL_PROMPT=0 \
+                    /usr/bin/bash -lc "cd ${src_dir} && makepkg -A --nobuild --nodeps --noconfirm" || return 1
+                local hw_ids="${root}${src_dir}/src/hwinfo/src/ids"
+                if [[ -d "${hw_ids}" ]]; then
+                    if [[ ! -s /tmp/native-hwinfo/src/ids/hd_ids.h || ! -s /tmp/native-hwinfo/src/ids/hd_ids_tiny.h ]]; then
+                        rm -rf /tmp/native-hwinfo
+                        mkdir -p /tmp/native-hwinfo
+                        cp -a "${root}${src_dir}/src/hwinfo/src" /tmp/native-hwinfo/ || return 1
+                        (
+                            cd /tmp/native-hwinfo/src/ids && \
+                            gcc -O2 -w -I../hd check_hd.c -o check_hd_x86 && \
+                            ./check_hd_x86 --check --sort --cfile hd_ids.h \
+                                src/bus src/class src/extra src/special src/scanner src/network \
+                                src/usb src/usb2 src/isapnp src/monitor src/camera src/tv2 src/tv src/dvb2 src/dvb \
+                                src/chipcard src/modem src/pcmcia src/s390 src/sdio src/sdcard \
+                                src/pci src/storage src/sound src/mouse src/braille && \
+                            ./check_hd_x86 --mini --cfile hd_ids_tiny.h --log=hd_tiny.log --out=hd_tiny.ids hd.ids
+                        ) || return 1
+                    fi
+                    sudo cp -f /tmp/native-hwinfo/src/ids/hd.ids /tmp/native-hwinfo/src/ids/hd_ids.h \
+                        /tmp/native-hwinfo/src/ids/hd_ids_tiny.h /tmp/native-hwinfo/src/ids/hd_tiny.ids "${hw_ids}/" || return 1
+                    sudo sed -i '/\.\/check_hd/s|^.*$|\t@true|' "${hw_ids}/Makefile" || return 1
+                    sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild "${src_dir}" || return 1
+                fi
+                sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+                    HOME=/home/aurbuild GIT_TERMINAL_PROMPT=0 PKGDEST="${pkgdest}" \
+                    /usr/bin/bash -lc "cd ${src_dir} && makepkg -e -A --nodeps --noconfirm --nocheck" || return 1
+            else
+                sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/env \
+                    HOME=/home/aurbuild GIT_TERMINAL_PROMPT=0 PKGDEST="${pkgdest}" \
+                    /usr/bin/bash -lc "cd ${src_dir} && makepkg -A ${extra_makepkg_flags} --nodeps --noconfirm --nocheck" || return 1
+            fi
 
             sudo find "${root}${pkgdest}" -maxdepth 1 -type f -name '*.pkg.tar.*' ! -name '*-debug-*' -exec cp -f '{}' "${pkg_cache}/" \; || return 1
             if compgen -G "${pkg_cache}/*.pkg.tar.*" >/dev/null; then
@@ -674,6 +732,9 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
                "${EXT4_STAGE}/installer-assets/airootfs/root/customize_airootfs.sh" \
                "${EXT4_STAGE}/installer-assets/airootfs/usr/local/bin/"* \
                "${EXT4_STAGE}/installer-assets/airootfs/usr/local/sbin/"* 2>/dev/null || true
+    if [ -n "${SUDO_KEEPALIVE_PID:-}" ]; then
+        kill "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
+    fi
     export SYNAPSE_EXT4_STAGED=1
     exec "${EXT4_STAGE}/build-iso.sh" "${TARGET}" -j "${BUILD_JOBS}"
 fi

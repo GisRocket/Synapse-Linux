@@ -165,7 +165,9 @@ fi
 # 2b. The installed system uses normal sudo rules: wheel members must enter thei
 # password. Remove the passwordless rules that exist only for the live session.
 mkdir -p /etc/sudoers.d
-rm -f /etc/sudoers.d/10-liveuser /etc/sudoers.d/10-synapse-nopasswd
+rm -f /etc/sudoers.d/10-live* /etc/sudoers.d/10-synapse-nopasswd
+# Safety net: no passwordless rule may survive on the installed system.
+grep -lsE 'NOPASSWD' /etc/sudoers.d/* 2>/dev/null | xargs -r rm -f
 rm -f /etc/polkit-1/rules.d/49-synapse-calamares.rules
 # Calamares' users module normally adds the wheel rule; make sure one exists.
 if ! grep -qs '^%wheel' /etc/sudoers /etc/sudoers.d/* 2>/dev/null; then
