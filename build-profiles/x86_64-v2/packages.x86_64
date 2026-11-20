@@ -468,7 +468,6 @@ yay
 zanshin
 zfs-dkms
 zfs-utils
-earlyoom
 zram-generator
 alsa-plugins
 alsa-topology-conf
@@ -482,6 +481,3 @@ python
 libpamac-aur
 pamac-aur
 alsa-utils
-plasma-meta
-libreoffice-fresh-bg
-timeshift

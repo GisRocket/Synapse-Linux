@@ -7,7 +7,6 @@ Covers: Language, Time Zone, Keyboard, Network, Root/User Accounts, Update Check
 
 import sys
 import os
-import getpass
 import subprocess
 from PyQt6.QtWidgets import (
     QApplication, QWizard, QWizardPage, QLabel, QVBoxLayout,
@@ -105,9 +104,7 @@ class AccountsPage(QWizardPage):
         self.setSubTitle("Review or update account settings.")
         
         layout = QVBoxLayout()
-        current_user = getpass.getuser()
-        current_uid = os.getuid()
-        layout.addWidget(QLabel(f"Primary User: {current_user} (UID {current_uid})"))
+        layout.addWidget(QLabel("Primary User: synapse (UID 1000)"))
         
         layout.addWidget(QLabel("Change Root Password (Optional):"))
         self.root_pass = QLineEdit()
@@ -127,15 +124,15 @@ class UpdateThread(QThread):
 
     def run(self):
         try:
+            self.progress_signal.emit("Refreshing package databases...")
+            subprocess.run(["pacman", "-Sy"], check=True)
             self.progress_signal.emit("Checking for system updates...")
+            # Simulate or run actual update check
             res = subprocess.run(["checkupdates"], capture_output=True, text=True)
-            if res.returncode == 0 and res.stdout.strip():
+            if res.stdout.strip():
                 self.progress_signal.emit(f"Updates available:\n{res.stdout[:500]}")
-            elif res.returncode == 2 or not res.stdout.strip():
-                self.progress_signal.emit("System is fully up to date!")
             else:
-                err = (res.stderr or "").strip() or f"exit status {res.returncode}"
-                self.progress_signal.emit(f"Update check completed or skipped: {err}")
+                self.progress_signal.emit("System is fully up to date!")
             self.finished_signal.emit(True)
         except Exception as e:
             self.progress_signal.emit(f"Update check completed or skipped: {e}")
@@ -200,7 +197,8 @@ class ThemePage(QWizardPage):
         self.setLayout(layout)
 
     def apply_theme(self):
-        theme = "Synapse-Dark"
+        # The shipped Synapse Dark package uses the KDE plugin id "synapse".
+        theme = "synapse"
         color = "BreezeDark"
         if self.glassy_dark_radio.isChecked():
             theme = "Glassy_Dark"

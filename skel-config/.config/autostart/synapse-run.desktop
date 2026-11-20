@@ -5,5 +5,4 @@ Comment=Run command dialog
 Exec=krunner
 Icon=system-run
 Terminal=false
-Hidden=true
-X-GNOME-Autostart-enabled=false
+X-GNOME-Autostart-enabled=true

@@ -1,6 +1,0 @@
-# earlyoom: kill a memory hog before the system freezes, instead of waiting
-# for the kernel OOM killer. Triggers when available RAM < 5% and free swap < 20%.
-# -r 3600  report memory stats once per hour
-# --avoid  never kill the desktop session, display manager or audio stack
-# --prefer kill browsers first (they usually own most of the memory)
-EARLYOOM_ARGS="-r 3600 -m 5 -s 20 --avoid '(^|/)(kwin_wayland|kwin_x11|plasmashell|sddm|sddm-helper|Xwayland|Xorg|pipewire|wireplumber|systemd|systemd-logind|dbus-daemon|NetworkManager)$' --prefer '(^|/)(firefox|floorp|chrome|chromium|brave|opera|vivaldi)$'"

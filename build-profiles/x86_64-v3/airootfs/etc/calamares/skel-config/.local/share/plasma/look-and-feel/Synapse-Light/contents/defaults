@@ -1,67 +1,25 @@
+[kcminputrc][Mouse]
+cursorTheme=Breeze_Light
+
 [kdeglobals][General]
 ColorScheme=BreezeLight
-widgetStyle=klassy
-Name=Synapse Light
 
 [kdeglobals][Icons]
-Theme=breeze-light
+Theme=klassy-dark
 
-[kdeglobals][WM]
-activeBackground=232,234,237
-inactiveBackground=212,214,217
+[kdeglobals][KDE]
+widgetStyle=Klassy
 
-[plasmarc][Theme]
-name=breeze
-wallpaper=/usr/share/backgrounds/synapse-linux-light.png
-fillMode=5
+[kwinrc][DesktopSwitcher]
+LayoutName=org.kde.breeze.desktop
+
+[kwinrc][WindowSwitcher]
+LayoutName=org.kde.breeze.desktop
 
 [kwinrc][org.kde.kdecoration2]
-library=klassy
-theme=klassy
+library=org.kde.klassy
+theme=Klassy
 
-[KSplash]
-Theme=org.kde.Breeze
-
-[baloofilerc][Basic Settings]
-Indexing-Enabled=false
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1]
-activityId=
-formfactor=2
-plugin=org.kde.panel
-screen=0
-locked=0
-immutability=0
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Configuration]
-formfactor=2
-plugin=org.kde.panel
-screen=0
-widgets=2,3,4,5,6,7,8,9
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][2]
-plugin=org.kde.plasma.kickoff
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][3]
-plugin=org.kde.plasma.taskmanager
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][4]
-plugin=org.kde.plasma.pager
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][5]
-plugin=org.kde.plasma.marginsseparator
-configuration.onlyShowWhenThereAreTasks=true
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][6]
-plugin=org.kde.plasma.systemtray
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][7]
-plugin=org.kde.plasma.digitalclock
-configuration.dateFormat=ddd MMM d
-configuration.use24hFormat=true
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][8]
-plugin=org.kde.plasma.showdesktop
-
-[plasma-org.kde.plasma.desktop-appletsrc][Containments][1][Applets][9]
-plugin=org.kde.plasma.activities
+[plasmarc][Theme]
+wallpaper=/usr/share/wallpapers/Synapse/synapse_bright.jpg
+name=breeze-light
