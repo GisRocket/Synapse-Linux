@@ -718,4 +718,77 @@ if [ -f /etc/default/grub ]; then
     fi
 fi
 
+# 22. Secure Boot & DKMS module signing configuration
+echo "[Synapse Installer] Configuring Secure Boot DKMS framework and MOK support..."
+
+# 22.1 Setup MOK key storage directory
+MOK_DIR="/var/lib/synapse/mok"
+mkdir -p "$MOK_DIR"
+chmod 700 "$MOK_DIR"
+
+# Copy distribution public MOK certificate if present from installer payload
+for MOK_SRC in "/etc/calamares/installer-assets/airootfs/etc/ssl/certs/synapse-mok.cer" \
+               "/usr/local/share/synapse-installer/calamares/installer-assets/airootfs/etc/ssl/certs/synapse-mok.cer" \
+               "/etc/ssl/certs/synapse-mok.cer" \
+               "/boot/MOK.cer"; do
+    if [ -f "$MOK_SRC" ]; then
+        cp -f "$MOK_SRC" /etc/ssl/certs/synapse-mok.cer 2>/dev/null || true
+        cp -f "$MOK_SRC" "$MOK_DIR/synapse-mok.cer" 2>/dev/null || true
+        break
+    fi
+done
+
+# If machine doesn't have a local MOK keypair for DKMS signing, generate one automatically
+if [ ! -f "$MOK_DIR/MOK.key" ] || [ ! -f "$MOK_DIR/MOK.crt" ]; then
+    echo "[Synapse Installer] Generating host-local MOK keypair for DKMS module signing..."
+    openssl req -new -x509 -newkey rsa:2048 \
+        -keyout "$MOK_DIR/MOK.key" \
+        -out "$MOK_DIR/MOK.crt" \
+        -nodes -days 3650 \
+        -subj "/CN=Synapse Local Host DKMS Key/" 2>/dev/null || true
+    if [ -f "$MOK_DIR/MOK.crt" ]; then
+        openssl x509 -in "$MOK_DIR/MOK.crt" -outform DER -out "$MOK_DIR/MOK.cer" 2>/dev/null || true
+        chmod 600 "$MOK_DIR/MOK.key" 2>/dev/null || true
+        chmod 644 "$MOK_DIR/MOK.crt" "$MOK_DIR/MOK.cer" 2>/dev/null || true
+    fi
+fi
+
+# 22.2 Configure /etc/dkms/framework.conf for automatic module signing
+if [ -f "$MOK_DIR/MOK.key" ] && [ -f "$MOK_DIR/MOK.crt" ]; then
+    mkdir -p /etc/dkms
+    DKMS_CONF="/etc/dkms/framework.conf"
+    touch "$DKMS_CONF"
+    
+    # Update or append signing directives in dkms framework configuration
+    grep -q "^sign_file=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^sign_file=.*#sign_file="/usr/lib/modules/$kernelver/build/scripts/sign-file"#' "$DKMS_CONF" || \
+        echo 'sign_file="/usr/lib/modules/$kernelver/build/scripts/sign-file"' >> "$DKMS_CONF"
+
+    grep -q "^mok_signing_key=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^mok_signing_key=.*#mok_signing_key="/var/lib/synapse/mok/MOK.key"#' "$DKMS_CONF" || \
+        echo 'mok_signing_key="/var/lib/synapse/mok/MOK.key"' >> "$DKMS_CONF"
+
+    grep -q "^mok_certificate=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^mok_certificate=.*#mok_certificate="/var/lib/synapse/mok/MOK.crt"#' "$DKMS_CONF" || \
+        echo 'mok_certificate="/var/lib/synapse/mok/MOK.crt"' >> "$DKMS_CONF"
+
+    echo "[Synapse Installer] DKMS module auto-signing successfully configured."
+fi
+
+# 22.3 Install systemd service to offer MOK enrollment if needed
+cat > /usr/local/bin/synapse-mok-notify <<'EOF_MOK'
+#!/bin/bash
+# Prompt user to enroll MOK key if Secure Boot is active and key is not enrolled
+if command -v mokutil >/dev/null 2>&1; then
+    if mokutil --sb-state 2>&1 | grep -q "SecureBoot enabled"; then
+        if [ -f /var/lib/synapse/mok/MOK.cer ]; then
+            if ! mokutil --test-key /var/lib/synapse/mok/MOK.cer 2>&1 | grep -q "is already enrolled"; then
+                echo "[Synapse SecureBoot] System MOK is not yet enrolled in UEFI MOK list."
+            fi
+        fi
+    fi
+fi
+EOF_MOK
+chmod +x /usr/local/bin/synapse-mok-notify 2>/dev/null || true
+
 echo "[Synapse Installer] Post-installation script completed successfully."

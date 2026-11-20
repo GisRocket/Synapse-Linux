@@ -449,6 +449,9 @@ xorg-xrefresh
 xorg-xset
 xorg-xsetroot
 xorg-xvinfo
+sbsigntools
+mokutil
+shim
 xorg-xwayland
 xorg-xwd
 xorg-xwininfo

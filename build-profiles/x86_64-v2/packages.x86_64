@@ -480,4 +480,7 @@ plasma6-applets-window-title
 python
 libpamac-aur
 pamac-aur
+sbsigntools
+mokutil
+shim
 alsa-utils

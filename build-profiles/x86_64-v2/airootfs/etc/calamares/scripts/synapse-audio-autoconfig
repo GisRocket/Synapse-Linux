@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Discover PipeWire audio hardware and recover unusable card profiles."""
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+
+def command_output(command):
+    try:
+        result = subprocess.run(command, check=True, text=True, capture_output=True, timeout=15)
+        return result.stdout
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return None
+
+
+def dump_pipewire():
+    if not shutil.which("pw-dump"):
+        return []
+    output = command_output(["pw-dump"])
+    if not output:
+        return []
+    try:
+        value = json.loads(output)
+        return value if isinstance(value, list) else []
+    except json.JSONDecodeError:
+        return []
+
+
+def props(item):
+    return item.get("info", {}).get("props", {})
+
+
+def profiles(item):
+    return item.get("info", {}).get("params", {}).get("EnumProfile", [])
+
+
+def is_audio_profile(profile):
+    if profile.get("name") == "off":
+        return False
+    classes = json.dumps(profile.get("classes", []))
+    return "Audio/Sink" in classes or "Audio/Source" in classes
+
+
+def profile_score(profile):
+    name = f"{profile.get('name', '')} {profile.get('description', '')}".lower()
+    score = int(profile.get("priority", 0) or 0)
+    # Prefer a real UCM/HiFi or multi-channel profile when one is available,
+    # while still allowing WirePlumber to choose the final available route.
+    if any(token in name for token in ("hifi", "surround", "quad", "5.1", "7.1")):
+        score += 500
+    if "pro-audio" in name:
+        score -= 1000
+    return score
+
+
+def recover_cards(objects, actions):
+    if not shutil.which("wpctl"):
+        return
+    for item in objects:
+        item_props = props(item)
+        if item_props.get("media.class") != "Audio/Device":
+            continue
+        available = [p for p in profiles(item) if is_audio_profile(p) and p.get("available") != "no"]
+        current = item.get("info", {}).get("params", {}).get("Profile", [])
+        current = current[0] if current else None
+        if not available or (current and current.get("name") != "off" and current.get("available") != "no"):
+            continue
+        selected = max(available, key=profile_score)
+        card_id = item.get("id")
+        if card_id is None:
+            continue
+        try:
+            subprocess.run(
+                ["wpctl", "set-profile", str(card_id), str(selected.get("index"))],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+            actions.append({
+                "card": item_props.get("device.description", item_props.get("device.name")),
+                "profile": selected.get("description", selected.get("name")),
+            })
+        except (OSError, subprocess.SubprocessError):
+            continue
+
+
+def summarize(objects):
+    cards = []
+    nodes = []
+    for item in objects:
+        item_props = props(item)
+        media_class = item_props.get("media.class", "")
+        if media_class == "Audio/Device":
+            enum_profiles = profiles(item)
+            cards.append({
+                "id": item.get("id"),
+                "name": item_props.get("device.name"),
+                "description": item_props.get("device.description"),
+                "driver": item_props.get("alsa.driver_name"),
+                "card": item_props.get("alsa.card_name"),
+                "profiles": [
+                    {
+                        "name": p.get("name"),
+                        "description": p.get("description"),
+                        "priority": p.get("priority"),
+                        "available": p.get("available"),
+                    }
+                    for p in enum_profiles
+                ],
+            })
+        elif media_class in ("Audio/Sink", "Audio/Source"):
+            nodes.append({
+                "id": item.get("id"),
+                "class": media_class,
+                "name": item_props.get("node.name"),
+                "description": item_props.get("node.description"),
+                "channels": item_props.get("audio.channels"),
+                "channel_map": item_props.get("audio.position"),
+                "device": item_props.get("device.name"),
+                "priority": item_props.get("priority.session"),
+            })
+    return {"cards": cards, "nodes": nodes}
+
+
+def main():
+    if not os.environ.get("XDG_RUNTIME_DIR"):
+        return
+    objects = []
+    for _ in range(8):
+        objects = dump_pipewire()
+        if any(props(item).get("media.class") == "Audio/Device" for item in objects):
+            break
+        time.sleep(1)
+
+    actions = []
+    recover_cards(objects, actions)
+    if actions:
+        time.sleep(1)
+        objects = dump_pipewire()
+    report = summarize(objects)
+    report["recovered_profiles"] = actions
+    report["timestamp"] = int(time.time())
+    report_path = Path(os.environ["XDG_RUNTIME_DIR"]) / "synapse-audio-hardware.json"
+    try:
+        report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+if __name__ == "__main__":
+    main()

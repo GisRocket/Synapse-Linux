@@ -1,0 +1,11 @@
+[Unit]
+Description=Synapse automatic PipeWire audio hardware configuration
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service pipewire-pulse.service wireplumber.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/synapse-audio-autoconfig
+
+[Install]
+WantedBy=default.target

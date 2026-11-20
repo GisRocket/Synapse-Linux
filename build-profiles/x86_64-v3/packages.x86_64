@@ -4,6 +4,9 @@ akonadi-import-wizard
 alsa-firmware
 alsa-plugins
 alsa-topology-conf
+sbsigntools
+mokutil
+shim
 alsa-utils
 alsa-ucm-conf
 amd-ucode

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Biometric Login
+GenericName=Fingerprint and face authentication
+Comment=Set up fingerprint and IR camera login for KDE Plasma
+Exec=/usr/local/bin/synapse-biometric-settings
+Icon=security-high
+Terminal=false
+Categories=Settings;Security;Qt;KDE;
