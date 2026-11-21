@@ -178,3 +178,8 @@ changing Secure Boot settings on a Windows dual-boot machine.
 - Tested in QEMU (software emulation) up to the live KDE Plasma session: boot, login, sudo/polkit, lock screen,
   ModemManager, earlyoom and zram. A full installation was not tested on ARM.
 - It has no Secure Boot support. Mobile broadband (ModemManager, usb_modeswitch) is included.
+- **Fallback boot loader:** the ARM64 image of 2026.11.21 does not write the fallback loader
+  `EFI/BOOT/BOOTAA64.EFI` (newer builds do, when there is no `EFI/Microsoft`). A board whose firmware (for example
+  U-Boot) does not keep UEFI boot entries may not start the installed system. From the live environment, mount the
+  EFI partition and run (check the real folder name with `ls EFI`; the installer normally uses `Synapse_Linux`):
+  `mkdir -p EFI/BOOT && cp EFI/Synapse_Linux/grubaa64.efi EFI/BOOT/BOOTAA64.EFI`
