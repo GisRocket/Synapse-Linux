@@ -464,3 +464,6 @@ zram-generator
 grub-customizer
 inputactions-ctl
 inputactions-kwin
+mokutil
+sbsigntools
+shim-signed

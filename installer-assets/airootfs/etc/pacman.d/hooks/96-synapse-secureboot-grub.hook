@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/grub/x86_64-efi/*
+
+[Action]
+Description = Rebuilding the signed GRUB on the EFI partition for Secure Boot (Synapse)
+When = PostTransaction
+Exec = /usr/local/sbin/synapse-secureboot regrub

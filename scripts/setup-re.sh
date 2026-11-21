@@ -24,12 +24,17 @@ log "Installing recovery system to $recovery_device"
 command -v pacstrap >/dev/null || fail "pacstrap is required on the installer ISO"
 
 install -d -m 0755 "$RECOVERY_MOUNT/etc/pacman.d"
-sed '/^\[local-repo\]$/,$d' /etc/pacman.conf > "$RECOVERY_MOUNT/etc/pacman.conf"
+# The recovery system only uses the official Arch repositories (core, extra, multilib). Third-party
+# repositories (chaotic-aur, cachyos, local-repo) are dropped: their packages are signed with keys the
+# recovery system does not trust, which made pacstrap fail with "signature ... is unknown trust".
+awk '/^\[/ { keep = ($0 == "[options]" || $0 == "[core]" || $0 == "[extra]" || $0 == "[community]" || $0 == "[alarm]" || $0 == "[multilib]") } keep' \
+    /etc/pacman.conf > "$RECOVERY_MOUNT/etc/pacman.conf"
+grep -q '^\[extra\]' "$RECOVERY_MOUNT/etc/pacman.conf" || fail "No [extra] repository found in /etc/pacman.conf."
 chmod 0644 "$RECOVERY_MOUNT/etc/pacman.conf"
 cp -a /etc/pacman.d/. "$RECOVERY_MOUNT/etc/pacman.d/"
 
 # Complete small OS, not a copy of the main root.
-pacstrap -C "$RECOVERY_MOUNT/etc/pacman.conf" -c -K "$RECOVERY_MOUNT" \
+pacstrap -C "$RECOVERY_MOUNT/etc/pacman.conf" -c "$RECOVERY_MOUNT" \
     base linux linux-firmware mkinitcpio \
     archlinux-keyring pacman-mirrorlist \
     networkmanager \

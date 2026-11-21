@@ -177,8 +177,8 @@ EOF
 install -d -m 0755 /etc/systemd/system/sddm.service.d
 cat > /etc/systemd/system/sddm.service.d/graphics-handoff.conf <<'EOF'
 [Unit]
-Wants=plymouth-quit.service systemd-udev-settle.service
-After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service systemd-udev-settle.service
+Wants=plymouth-quit.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service
 EOF
 
 # 4. Enable CPU-specific CachyOS repository selector service

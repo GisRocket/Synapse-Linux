@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+# synapse-secureboot: optional Secure Boot chain for an installed Synapse Linux.
+#
+#   UEFI -> shimx64.efi (Microsoft-signed, from shim-signed) -> grubx64.efi -> kernel
+#
+# GRUB and the kernel are signed with a machine-local MOK key (like Ventoy / Ubuntu / Fedora).
+# The private key is created on this machine and never leaves it.
+#
+# Usage: synapse-secureboot status | enable | disable | resign | enroll
+set -Eeuo pipefail
+
+MOK_DIR=/var/lib/synapse/mok
+STATE=/var/lib/synapse/secureboot.enabled
+ESP="${SYNAPSE_ESP:-/boot/efi}"
+LABEL="Synapse Linux (Secure Boot)"
+SHIM_SRC=/usr/share/shim-signed
+# Everything GRUB may need must be built into the signed image: under Secure Boot GRUB refuses
+# to load modules from disk.
+GRUB_MODULES="all_video boot btrfs cat chain configfile echo efifwsetup efinet ext2 fat font \
+gettext gfxmenu gfxterm gfxterm_background gzio halt help hfsplus iso9660 jpeg keystatus loadenv \
+loopback linux ls lsefi lsefimmap minicmd normal ntfs part_apple part_gpt part_msdos password_pbkdf2 \
+png probe read reboot regexp search search_fs_file search_fs_uuid search_label serial sleep smbios \
+squash4 test tpm true video xfs bli cryptodisk diskfilter gcry_rijndael gcry_sha256 gcry_sha512 \
+luks luks2 lvm pbkdf2"
+
+# Messages go to stderr: add_entry returns the boot number through stdout.
+log() { printf '[synapse-secureboot] %s\n' "$*" >&2; }
+die() { printf '[synapse-secureboot] ERROR: %s\n' "$*" >&2; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root (sudo synapse-secureboot $cmd)"; }
+
+need_uefi() {
+    [ -d /sys/firmware/efi ] || die "this system is not booted in UEFI mode"
+    [ "$(uname -m)" = x86_64 ] || die "only x86_64 is supported"
+    # Many Atom tablets have a 32-bit UEFI on a 64-bit CPU: shimx64.efi cannot start there.
+    [ "$(cat /sys/firmware/efi/fw_platform_size 2>/dev/null)" = 64 ] || die "this firmware is 32-bit UEFI; Secure Boot is not supported"
+    mountpoint -q "$ESP" || die "the EFI system partition is not mounted at $ESP"
+    for c in sbsign sbverify mokutil efibootmgr grub-install openssl; do
+        command -v "$c" >/dev/null 2>&1 || die "missing command: $c"
+    done
+    [ -f "$SHIM_SRC/shimx64.efi" ] || die "shim-signed is not installed ($SHIM_SRC/shimx64.efi)"
+}
+
+# Existing GRUB directory on the ESP (never the Windows or fallback directories).
+vendor_dir() {
+    local d
+    for d in "$ESP"/EFI/*/; do
+        d="${d%/}"
+        case "${d##*/}" in BOOT|Microsoft|Boot) continue ;; esac
+        if [ -f "$d/grubx64.efi" ]; then printf '%s\n' "$d"; return 0; fi
+    done
+    printf '%s\n' "$ESP/EFI/Synapse_Linux"
+}
+
+ensure_key() {
+    install -d -m 0700 "$MOK_DIR"
+    if [ ! -f "$MOK_DIR/MOK.key" ] || [ ! -f "$MOK_DIR/MOK.crt" ]; then
+        log "creating a new local MOK key pair in $MOK_DIR"
+        openssl req -new -x509 -newkey rsa:2048 -sha256 -nodes -days 3650 \
+            -keyout "$MOK_DIR/MOK.key" -out "$MOK_DIR/MOK.crt" \
+            -subj "/CN=Synapse Linux local MOK $(hostname)/" 2>/dev/null
+    fi
+    openssl x509 -in "$MOK_DIR/MOK.crt" -outform DER -out "$MOK_DIR/MOK.cer"
+    chmod 600 "$MOK_DIR/MOK.key"
+    chmod 644 "$MOK_DIR/MOK.crt" "$MOK_DIR/MOK.cer"
+}
+
+is_signed() { sbverify --cert "$MOK_DIR/MOK.crt" "$1" >/dev/null 2>&1; }
+
+sign_file() {
+    local f="$1"
+    is_signed "$f" && return 0
+    sbsign --key "$MOK_DIR/MOK.key" --cert "$MOK_DIR/MOK.crt" --output "$f.signed" "$f" >/dev/null
+    mv -f "$f.signed" "$f"
+    log "signed $f"
+}
+
+sign_kernels() {
+    local k
+    for k in /boot/vmlinuz-* /boot/Image; do
+        [ -f "$k" ] || continue
+        sign_file "$k"
+    done
+}
+
+install_signed_grub() {
+    local vdir bootid
+    vdir="$(vendor_dir)"
+    bootid="${vdir##*/}"
+    log "building GRUB with embedded modules for $bootid"
+    grub-install --target=x86_64-efi --efi-directory="$ESP" --bootloader-id="$bootid" \
+        --modules="$GRUB_MODULES" --sbat=/usr/share/grub/sbat.csv --no-nvram --recheck >/dev/null
+    [ -f "$vdir/grubx64.efi" ] || die "grub-install did not create $vdir/grubx64.efi"
+    sign_file "$vdir/grubx64.efi"
+}
+
+install_shim() {
+    local vdir f
+    vdir="$(vendor_dir)"
+    for f in shimx64.efi mmx64.efi fbx64.efi; do
+        [ -f "$SHIM_SRC/$f" ] && install -m 0644 "$SHIM_SRC/$f" "$vdir/$f"
+    done
+    # MokManager "Enroll key from disk" browses the ESP: keep the certificate easy to find.
+    install -m 0644 "$MOK_DIR/MOK.cer" "$vdir/MOK.cer"
+    install -m 0644 "$MOK_DIR/MOK.cer" "$ESP/SYNAPSE-ENROLL-THIS-KEY.cer"
+}
+
+esp_disk_and_part() {
+    local src name disk part
+    src="$(findmnt -n -o SOURCE "$ESP")"
+    name="$(basename "$src")"
+    disk="$(lsblk -no PKNAME "$src" | head -n 1)"
+    part="$(cat "/sys/class/block/$name/partition")"
+    printf '/dev/%s %s\n' "$disk" "$part"
+}
+
+boot_num_for_label() {
+    efibootmgr | awk -v l="$LABEL" 'index($0, l) { sub(/^Boot/, "", $1); sub(/\*$/, "", $1); print $1 }'
+}
+
+remove_entry() {
+    local n
+    for n in $(boot_num_for_label); do efibootmgr -b "$n" -B >/dev/null && log "removed UEFI entry Boot$n"; done
+}
+
+add_entry() {
+    local disk part vdir n loader
+    read -r disk part < <(esp_disk_and_part)
+    vdir="$(vendor_dir)"
+    loader="\\EFI\\${vdir##*/}\\shimx64.efi"
+    remove_entry
+    # -C creates the entry without putting it first in BootOrder: it is tried once via BootNext
+    # until "default" is run.
+    efibootmgr -C -d "$disk" -p "$part" -L "$LABEL" -l "$loader" >/dev/null
+    n="$(boot_num_for_label | head -n 1)"
+    [ -n "$n" ] || die "could not create the UEFI boot entry"
+    log "created UEFI entry Boot$n ($loader)"
+    printf '%s\n' "$n"
+}
+
+# mokutil --test-key exits with 1 when the key IS enrolled, so its status must not reach pipefail.
+key_enrolled() {
+    local out
+    out="$(mokutil --test-key "$MOK_DIR/MOK.cer" 2>&1 || true)"
+    case "$out" in *"is already enrolled"*) return 0 ;; *) return 1 ;; esac
+}
+
+enroll_key() {
+    if key_enrolled; then log "the MOK key is already enrolled"; return 0; fi
+    if [ -n "${SYNAPSE_MOK_PASSWORD:-}" ]; then
+        local h; h="$(mktemp)"
+        mokutil --generate-hash="$SYNAPSE_MOK_PASSWORD" > "$h"
+        mokutil --import "$MOK_DIR/MOK.cer" --hash-file "$h"
+        rm -f "$h"
+    else
+        log "choose a one-time password; you will be asked for it on the next boot (blue MokManager screen)"
+        mokutil --import "$MOK_DIR/MOK.cer"
+    fi
+    log "enrollment is queued: reboot, choose 'Enroll MOK' -> Continue -> Yes, and type the password"
+}
+
+cmd_enable() {
+    need_root; need_uefi; ensure_key
+    sign_kernels
+    install_signed_grub
+    install_shim
+    local n; n="$(add_entry)"
+    efibootmgr -n "$n" >/dev/null && log "Boot$n is used once on the next restart (trial). Make it permanent with: synapse-secureboot default"
+    install -d -m 0755 "$(dirname "$STATE")"
+    date -u +%FT%TZ > "$STATE"
+    enroll_key
+    cat <<EOF
+
+Next steps:
+  1. Reboot. If a blue MokManager screen appears, enroll the key (password from above).
+     If you see "Security Violation", choose Enroll key from disk -> SYNAPSE-ENROLL-THIS-KEY.cer.
+  2. After the system starts through the new entry, make it the permanent first entry:
+       sudo synapse-secureboot default
+  3. Only AFTER step 2, enable Secure Boot in the UEFI settings. If you enable it earlier, the firmware starts
+     the ordinary entry, whose GRUB is signed with your own key only, and shows "Security Violation".
+Windows Boot Manager and its EFI files are not touched.
+EOF
+}
+
+cmd_default() {
+    need_root; need_uefi
+    local n; n="$(boot_num_for_label | head -n 1)"
+    [ -n "$n" ] || die "run 'synapse-secureboot enable' first"
+    local order; order="$(efibootmgr | awk -F': ' '/^BootOrder/ {print $2}')"
+    order="$(printf '%s' "$order" | tr ',' '\n' | grep -vx "$n" | paste -sd, -)"
+    efibootmgr -o "${n}${order:+,$order}" >/dev/null
+    log "Boot$n is now first in the boot order"
+}
+
+cmd_disable() {
+    need_root; need_uefi
+    remove_entry
+    rm -f "$STATE"
+    log "Secure Boot chain disabled. Keys in $MOK_DIR are kept."
+    log "Turn Secure Boot off in the firmware settings BEFORE the next restart if you want to boot through the ordinary entry: the signed GRUB on the ESP is not trusted by the firmware itself."
+}
+
+cmd_resign() {
+    [ -f "$STATE" ] || exit 0
+    need_root
+    for c in sbsign sbverify; do command -v "$c" >/dev/null 2>&1 || exit 0; done
+    [ -f "$MOK_DIR/MOK.key" ] || exit 0
+    sign_kernels
+    local vdir; vdir="$(vendor_dir)"
+    if [ -f "$vdir/grubx64.efi" ] && ! is_signed "$vdir/grubx64.efi"; then sign_file "$vdir/grubx64.efi"; fi
+}
+
+# Called by the pacman hook after the grub package is updated: rebuild the signed GRUB on the ESP.
+# It exits with 0 before doing anything when Secure Boot is not enabled by this tool, so it is harmless
+# during the ISO build (pacstrap) and on systems that never ran "enable". It never fails the transaction.
+cmd_regrub() {
+    [ -f "$STATE" ] || exit 0
+    [ "$(id -u)" -eq 0 ] || exit 0
+    for c in sbsign sbverify grub-install; do command -v "$c" >/dev/null 2>&1 || exit 0; done
+    [ -f "$MOK_DIR/MOK.key" ] || exit 0
+    mountpoint -q "$ESP" || exit 0
+    install_signed_grub || log "could not rebuild the signed GRUB; run: sudo synapse-secureboot enable"
+    sign_kernels || true
+    exit 0
+}
+
+cmd_status() {
+    local sb vdir
+    # The key directory is root-only: without root every key check would wrongly say "missing".
+    [ "$(id -u)" -eq 0 ] || die "run as root for a complete status: sudo synapse-secureboot status"
+    sb="$(mokutil --sb-state 2>&1 | head -n 1 || true)"
+    vdir="$(vendor_dir)"
+    echo "Secure Boot (firmware) : ${sb:-unknown}"
+    echo "Chain enabled          : $([ -f "$STATE" ] && echo "yes ($(cat "$STATE"))" || echo no)"
+    echo "Local MOK key          : $([ -f "$MOK_DIR/MOK.key" ] && echo present || echo missing)"
+    [ -f "$MOK_DIR/MOK.cer" ] && echo "MOK key enrolled       : $(key_enrolled && echo yes || echo no)"
+    echo "shim on ESP            : $([ -f "$vdir/shimx64.efi" ] && echo yes || echo no)"
+    echo "GRUB signed            : $([ -f "$vdir/grubx64.efi" ] && [ -f "$MOK_DIR/MOK.crt" ] && is_signed "$vdir/grubx64.efi" && echo yes || echo no)"
+    local k; for k in /boot/vmlinuz-*; do [ -f "$k" ] || continue; echo "kernel $k signed: $(is_signed "$k" && echo yes || echo no)"; done
+    echo "UEFI entry             : $(boot_num_for_label | head -n 1 | sed 's/^/Boot/;s/^$/none/')"
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+    enable)  cmd_enable ;;
+    disable) cmd_disable ;;
+    default) cmd_default ;;
+    resign)  cmd_resign ;;
+    regrub)  cmd_regrub ;;
+    enroll)  need_root; ensure_key; enroll_key ;;
+    status)  cmd_status ;;
+    *) echo "Usage: synapse-secureboot status|enable|default|disable|resign|regrub|enroll" >&2; exit 2 ;;
+esac

@@ -12,7 +12,9 @@ bootmodes=('uefi.grub')
 arch="aarch64"
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
-airootfs_image_tool_options=('-processors' "${BUILD_JOBS:-$(nproc)}" '-b' '1M' '-comp' 'zstd' '-Xcompression-level' '15')
+# The Arch Linux ARM kernel is built without CONFIG_SQUASHFS_ZSTD (it supports zlib, lz4, lzo and xz),
+# so a zstd image cannot be mounted at boot ("Filesystem uses zstd compression. This is not supported").
+airootfs_image_tool_options=('-processors' "${BUILD_JOBS:-$(nproc)}" '-b' '1M' '-comp' 'gzip' '-Xcompression-level' '9')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"

@@ -241,14 +241,14 @@ ensure_repository_mirrorlists() {
 
 ensure_host_build_dependencies() {
     local target="${1:-}"
-    local -a packages=(archiso base-devel curl devtools git grub pacman-contrib pacman-mirrorlist vulkan-headers)
+    local -a packages=(archiso base-devel curl devtools git grub pacman-contrib pacman-mirrorlist vulkan-headers sbsigntools mokutil openssl)
     if [[ "${target}" = "arm64" || "${target}" = "aarch64" || "${target}" = "all" ]] && \
        [ "$(uname -m)" = "x86_64" ]; then
         packages+=(qemu-user-static qemu-user-static-binfmt)
     fi
     echo "[INFO] Проверка и инсталиране на build зависимостите на хоста..."
     sudo pacman -Syy --needed --noconfirm "${packages[@]}" || return 1
-    require_commands curl git makepkg mkarchiso repo-add pacman-conf grub-install pacman-key
+    require_commands curl git makepkg mkarchiso repo-add pacman-conf grub-install pacman-key openssl
 }
 
 ensure_aarch64_qemu() {
@@ -1018,6 +1018,41 @@ setup_profile_config() {
             sudo rm -rf "${syslinux_tmp}"
         fi
     fi
+    # Secure Boot & MOK deployment for x86_64 Live ISO
+    if [ "${target}" != "arm64" ]; then
+        local mok_cert_candidates=(
+            "${SYNAPSE_MOK_CERT:-}"
+            "${HOME}/.synapse-keys/MOK.crt"
+            "${HOME}/.synapse-keys/MOK.cer"
+            "${BASE_DIR}/MOK.crt"
+            "${BASE_DIR}/MOK.cer"
+        )
+        local chosen_cert=""
+        for c in "${mok_cert_candidates[@]}"; do
+            if [ -n "$c" ] && [ -f "$c" ]; then
+                chosen_cert="$c"
+                break
+            fi
+        done
+
+        if [ -n "${chosen_cert}" ]; then
+            echo "[INFO] [Secure Boot] Вграждане на публичния MOK сертификат от: ${chosen_cert}"
+            mkdir -p "${profile_build}/airootfs/etc/ssl/certs"
+            mkdir -p "${profile_build}/airootfs/var/lib/synapse/mok"
+            if openssl x509 -in "${chosen_cert}" -text -noout >/dev/null 2>&1; then
+                # Certificate is PEM format (.crt)
+                cp -f "${chosen_cert}" "${profile_build}/airootfs/etc/ssl/certs/synapse-mok.crt"
+                openssl x509 -in "${chosen_cert}" -outform DER -out "${profile_build}/airootfs/etc/ssl/certs/synapse-mok.cer" 2>/dev/null || true
+                cp -f "${profile_build}/airootfs/etc/ssl/certs/synapse-mok.cer" "${profile_build}/airootfs/var/lib/synapse/mok/MOK.cer" 2>/dev/null || true
+            else
+                # Certificate is already DER format (.cer)
+                cp -f "${chosen_cert}" "${profile_build}/airootfs/etc/ssl/certs/synapse-mok.cer"
+                cp -f "${chosen_cert}" "${profile_build}/airootfs/var/lib/synapse/mok/MOK.cer" 2>/dev/null || true
+            fi
+        else
+            echo "[INFO] [Secure Boot] Няма зададен публичен MOK ключ (SYNAPSE_MOK_CERT или ~/.synapse-keys/MOK.crt)."
+        fi
+    fi
 }
 
 # mkarchiso can return a plausible output path even if an ISO was truncated
@@ -1537,7 +1572,42 @@ build_target() {
         mkarchiso_args+=("-C" "${profile_build}/pacman.conf")
     fi
 
-    if ! (cd "${work_dir}" && sudo env "BUILD_JOBS=${BUILD_JOBS}" mkarchiso "${mkarchiso_args[@]}" "${profile_build}"); then
+    local mkarchiso_path="${PATH}"
+    if [ "${target}" = "arm64" ]; then
+        mkdir -p "${work_dir}/bin"
+        cat > "${work_dir}/bin/grub-mkstandalone" <<'EOF_GRUB_WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+real_grub="/usr/bin/grub-mkstandalone"
+is_arm64=0
+for a in "$@"; do
+    [[ "$a" == "arm64-efi" ]] && is_arm64=1
+done
+if [[ "$is_arm64" -eq 1 && -d /usr/lib/grub/arm64-efi ]]; then
+    args=()
+    for a in "$@"; do
+        if [[ "$a" == --modules=* ]]; then
+            mods="${a#--modules=}"
+            filtered=()
+            for m in $mods; do
+                if [[ -f "/usr/lib/grub/arm64-efi/${m}.mod" ]]; then
+                    filtered+=("$m")
+                fi
+            done
+            args+=("--modules=${filtered[*]}")
+        else
+            args+=("$a")
+        fi
+    done
+    exec "$real_grub" "${args[@]}"
+fi
+exec "$real_grub" "$@"
+EOF_GRUB_WRAPPER
+        chmod 0755 "${work_dir}/bin/grub-mkstandalone"
+        mkarchiso_path="${work_dir}/bin:${PATH}"
+    fi
+
+    if ! (cd "${work_dir}" && sudo env "PATH=${mkarchiso_path}" "BUILD_JOBS=${BUILD_JOBS}" mkarchiso "${mkarchiso_args[@]}" "${profile_build}"); then
         echo "[ERROR] Грешка при сглобяването на: ${target}"
         return 1
     fi

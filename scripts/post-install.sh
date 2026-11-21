@@ -162,7 +162,7 @@ if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER" ]; then
     usermod -a -G input "$FIRST_USER" 2>/dev/null || true
 fi
 
-# 2b. The installed system uses normal sudo rules: wheel members must enter thei
+# 2b. The installed system uses normal sudo rules: wheel members must enter their
 # password. Remove the passwordless rules that exist only for the live session.
 mkdir -p /etc/sudoers.d
 rm -f /etc/sudoers.d/10-live* /etc/sudoers.d/10-synapse-nopasswd
@@ -223,7 +223,7 @@ systemctl disable --now synapse-oobe.service 2>/dev/null || true
 if [ -x /usr/local/sbin/synapse-fix-boost-python ]; then
     /usr/local/sbin/synapse-fix-boost-python || true
 fi
-# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigge
+# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigger
 # GRUB "premature end of file" errors on EFI boot.
 cp --sparse=never -f /usr/lib/modules/*cachyos*/vmlinuz /boot/vmlinuz-linux-cachyos 2>/dev/null || true
 cp --sparse=never -f /usr/lib/modules/*zen*/vmlinuz /boot/vmlinuz-linux-zen 2>/dev/null || true
@@ -289,8 +289,8 @@ fi
 mkdir -p /etc/systemd/system/sddm.service.d
 cat > /etc/systemd/system/sddm.service.d/graphics-handoff.conf <<'EOF'
 [Unit]
-Wants=plymouth-quit.service systemd-udev-settle.service
-After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service systemd-udev-settle.service
+Wants=plymouth-quit.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service
 EOF
 systemctl daemon-reload 2>/dev/null || true
 install -d -m 0755 /etc/systemd/system/graphical.target.wants
@@ -545,6 +545,7 @@ fi
 systemctl enable sddm.service || true
 systemctl enable NetworkManager.service || true
 systemctl enable NetworkManager-wait-online.service || true
+systemctl enable ModemManager.service || true
 systemctl enable bluetooth.service || true
 systemctl enable upower.service || true
 systemctl enable power-profiles-daemon.service || true
@@ -599,15 +600,15 @@ if command -v kpatch >/dev/null 2>&1; then
     fi
 fi
 
-# 14. Deploy Touchégg configuration and control-center helpe
+# 14. Deploy Touchégg configuration and control-center helper
 mkdir -p /etc/touchegg /usr/local/bin
 if [ -f /etc/skel/.config/touchegg/touchegg.conf ]; then
     cp -f /etc/skel/.config/touchegg/touchegg.conf /etc/touchegg/touchegg.conf 2>/dev/null || true
 fi
 for src in "/usr/local/share/synapse-installer/calamares/bin/synapse-control-center" "/usr/local/bin/synapse-control-center"; do
     if [ -f "$src" ]; then
-        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-cente
-        chmod 0755 /usr/local/bin/synapse-control-cente
+        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-center
+        chmod 0755 /usr/local/bin/synapse-control-center
         break
     fi
 done
@@ -764,5 +765,90 @@ if [ -f /etc/default/grub ]; then
         grub-mkconfig -o /boot/grub/grub.cfg 2>/dev/null || true
     fi
 fi
+
+# 21b. Fallback EFI loader (EFI/BOOT/BOOTX64.EFI) for firmware that ignores NVRAM boot entries.
+# Calamares does not write it any more (installEFIFallback: false): on a dual-boot machine it would
+# overwrite the fallback loader that Windows keeps there. Install it only when that is safe.
+if [ -d /boot/efi/EFI ] && [ ! -d /boot/efi/EFI/Microsoft ] && [ ! -e /boot/efi/EFI/BOOT/BOOTX64.EFI ]; then
+    for GRUB_EFI in /boot/efi/EFI/*/grubx64.efi; do
+        [ -f "$GRUB_EFI" ] || continue
+        mkdir -p /boot/efi/EFI/BOOT
+        cp -f "$GRUB_EFI" /boot/efi/EFI/BOOT/BOOTX64.EFI || true
+        break
+    done
+fi
+
+# 22. Secure Boot & DKMS module signing configuration
+echo "[Synapse Installer] Configuring Secure Boot DKMS framework and MOK support..."
+
+# 22.1 Setup MOK key storage directory
+MOK_DIR="/var/lib/synapse/mok"
+mkdir -p "$MOK_DIR"
+chmod 700 "$MOK_DIR"
+
+# Copy distribution public MOK certificate if present from installer payload
+for MOK_SRC in "/etc/calamares/installer-assets/airootfs/etc/ssl/certs/synapse-mok.cer" \
+               "/usr/local/share/synapse-installer/calamares/installer-assets/airootfs/etc/ssl/certs/synapse-mok.cer" \
+               "/etc/ssl/certs/synapse-mok.cer" \
+               "/boot/MOK.cer"; do
+    if [ -f "$MOK_SRC" ]; then
+        cp -f "$MOK_SRC" /etc/ssl/certs/synapse-mok.cer 2>/dev/null || true
+        cp -f "$MOK_SRC" "$MOK_DIR/synapse-mok.cer" 2>/dev/null || true
+        break
+    fi
+done
+
+# If machine doesn't have a local MOK keypair for DKMS signing, generate one automatically
+if [ ! -f "$MOK_DIR/MOK.key" ] || [ ! -f "$MOK_DIR/MOK.crt" ]; then
+    echo "[Synapse Installer] Generating host-local MOK keypair for DKMS module signing..."
+    openssl req -new -x509 -newkey rsa:2048 \
+        -keyout "$MOK_DIR/MOK.key" \
+        -out "$MOK_DIR/MOK.crt" \
+        -nodes -days 3650 \
+        -subj "/CN=Synapse Local Host DKMS Key/" 2>/dev/null || true
+    if [ -f "$MOK_DIR/MOK.crt" ]; then
+        openssl x509 -in "$MOK_DIR/MOK.crt" -outform DER -out "$MOK_DIR/MOK.cer" 2>/dev/null || true
+        chmod 600 "$MOK_DIR/MOK.key" 2>/dev/null || true
+        chmod 644 "$MOK_DIR/MOK.crt" "$MOK_DIR/MOK.cer" 2>/dev/null || true
+    fi
+fi
+
+# 22.2 Configure /etc/dkms/framework.conf for automatic module signing
+if [ -f "$MOK_DIR/MOK.key" ] && [ -f "$MOK_DIR/MOK.crt" ]; then
+    mkdir -p /etc/dkms
+    DKMS_CONF="/etc/dkms/framework.conf"
+    touch "$DKMS_CONF"
+    
+    # Update or append signing directives in dkms framework configuration
+    grep -q "^sign_file=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^sign_file=.*#sign_file="/usr/lib/modules/$kernelver/build/scripts/sign-file"#' "$DKMS_CONF" || \
+        echo 'sign_file="/usr/lib/modules/$kernelver/build/scripts/sign-file"' >> "$DKMS_CONF"
+
+    grep -q "^mok_signing_key=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^mok_signing_key=.*#mok_signing_key="/var/lib/synapse/mok/MOK.key"#' "$DKMS_CONF" || \
+        echo 'mok_signing_key="/var/lib/synapse/mok/MOK.key"' >> "$DKMS_CONF"
+
+    grep -q "^mok_certificate=" "$DKMS_CONF" 2>/dev/null && \
+        sed -i 's#^mok_certificate=.*#mok_certificate="/var/lib/synapse/mok/MOK.crt"#' "$DKMS_CONF" || \
+        echo 'mok_certificate="/var/lib/synapse/mok/MOK.crt"' >> "$DKMS_CONF"
+
+    echo "[Synapse Installer] DKMS module auto-signing successfully configured."
+fi
+
+# 22.3 Install systemd service to offer MOK enrollment if needed
+cat > /usr/local/bin/synapse-mok-notify <<'EOF_MOK'
+#!/bin/bash
+# Prompt user to enroll MOK key if Secure Boot is active and key is not enrolled
+if command -v mokutil >/dev/null 2>&1; then
+    if mokutil --sb-state 2>&1 | grep -q "SecureBoot enabled"; then
+        if [ -f /var/lib/synapse/mok/MOK.cer ]; then
+            if ! mokutil --test-key /var/lib/synapse/mok/MOK.cer 2>&1 | grep -q "is already enrolled"; then
+                echo "[Synapse SecureBoot] System MOK is not yet enrolled in UEFI MOK list."
+            fi
+        fi
+    fi
+fi
+EOF_MOK
+chmod +x /usr/local/bin/synapse-mok-notify 2>/dev/null || true
 
 echo "[Synapse Installer] Post-installation script completed successfully."

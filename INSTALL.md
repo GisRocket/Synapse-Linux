@@ -48,7 +48,7 @@ Synapse Linux provides two x86-64 builds (see `build-iso.sh` for exact ISA flag 
 
 Before booting from USB on physical hardware:
 
-1. **Disable Secure Boot** in UEFI/BIOS settings. Standard Arch/Zen/CachyOS kernels and GRUB are not signed with Microsoft Secure Boot keys.
+1. **Disable Secure Boot** in UEFI/BIOS settings **for the installer**. The live ISO is not signed with Microsoft Secure Boot keys. After installation you can turn Secure Boot back on (see *Secure Boot after installation* below).
 2. **Use UEFI mode** (GPT partition table) on modern systems. Legacy BIOS boot is also supported via Syslinux.
 3. **SATA / NVMe Controller Mode:** Prefer **AHCI** (avoid Intel RST/RAID-on mode when possible, as Linux may not detect NVMe drives under RST).
 
@@ -119,3 +119,62 @@ Boot from the USB drive into the Live Plasma session before modifying your disk:
 - On first boot, the **Synapse Linux First-Boot Setup (OOBE)** wizard lets you review locale, keyboard, network, theme (`Synapse Dark`, `Glassy Dark`, `Synapse Light`, `Glassy Light`), updates, and Btrfs Snapper settings.
 - System updates automatically create pre/post Btrfs snapshots via `snap-pac`, bootable directly from GRUB via `grub-btrfs`.
 - On automated full-disk installs with network access during installation, GRUB also includes a **Synapse Linux Recovery (XFCE)** boot entry backed by the isolated 4 GiB `SYNAPSE_RECOVERY` partition.
+
+## Secure Boot after installation (optional)
+
+Synapse can boot with Secure Boot **on** through the Microsoft-signed `shim` (package `shim-signed`) and a
+**machine-local MOK key**. The key is created on your computer during installation
+(`/var/lib/synapse/mok/MOK.key`, root only) and is never part of the ISO or the repository.
+
+1. Boot the installed system (Secure Boot still off) and run:
+   ```
+   sudo synapse-secureboot enable
+   ```
+   It signs GRUB and the kernel, copies `shim` to the EFI partition (Windows Boot Manager is not touched),
+   creates a UEFI entry **Synapse Linux (Secure Boot)** and queues your MOK key (you choose a one-time password).
+2. Reboot. In the blue **MokManager** screen choose **Enroll MOK -> Continue -> Yes**, type the password.
+   If you only see "Security Violation", choose **Enroll key from disk** and pick `SYNAPSE-ENROLL-THIS-KEY.cer`.
+3. When the system starts through the new entry, make it the permanent first boot entry with
+   `sudo synapse-secureboot default`. Only after that enable Secure Boot in the UEFI settings.
+4. After kernel or GRUB updates a pacman hook signs them again. `synapse-secureboot status` shows the state,
+   `synapse-secureboot disable` removes the entry.
+
+This needs a UEFI that trusts the Microsoft UEFI CA (most PCs). Back up your BitLocker recovery key before
+changing Secure Boot settings on a Windows dual-boot machine.
+
+### Secure Boot: important notes
+
+- **BitLocker (Windows on the same disk):** changing the Secure Boot state changes the measurements BitLocker
+  relies on, and Windows will ask for the recovery key. Before turning Secure Boot on or off, run in Windows
+  (as administrator): `manage-bde -protectors -disable C: -RebootCount 3`. Keep your recovery key at hand.
+- **Firmware:** only 64-bit UEFI is supported. Some Atom tablets have a 32-bit UEFI on a 64-bit CPU: the script
+  refuses to continue there. MokManager (the blue key-enrollment screen) does not accept touch input: use a keyboard.
+- **Order:** run `sudo synapse-secureboot enable`, reboot once through the new "Synapse Linux (Secure Boot)" entry
+  and enroll the key, run `sudo synapse-secureboot default`, and only then turn Secure Boot on in the firmware.
+  Turning it on first makes the firmware start the ordinary entry, whose GRUB is signed with your own key only
+  ("Security Violation").
+- **Not covered:** the recovery (RE) partition kernel and kernels inside Btrfs snapshots made before `enable` are not
+  signed; with Secure Boot on they will not start. The installer image itself starts with Secure Boot turned off.
+- **ARM64:** Secure Boot is not provided for the ARM64 image.
+- **Mobile broadband:** ModemManager, usb_modeswitch, libqmi and libmbim are installed (4G/5G modems).
+
+### Known limitations and defaults
+
+- **Swap:** the installer creates no disk swap by default (`none`): memory pressure is handled by compressed RAM
+  (zram) and `earlyoom`. A swap file can still be chosen manually on the Partitions page.
+- **Fallback EFI loader:** the installer no longer writes `EFI/BOOT/BOOTX64.EFI`, so the fallback loader that Windows
+  keeps there is never overwritten. On machines without Windows (no `EFI/Microsoft`), the post-install step adds it
+  for firmware that ignores NVRAM boot entries. With Secure Boot, that fallback GRUB is not trusted: boot through
+  the "Synapse Linux (Secure Boot)" entry.
+- **GRUB updates with Secure Boot:** when `synapse-secureboot enable` was used, a pacman hook rebuilds and re-signs
+  the GRUB on the EFI partition after the `grub` package is updated.
+- **Recovery (RE) partition:** it starts as root without a password (and without a login screen). It protects against
+  accidental use only: anyone with physical access to an unencrypted disk can read it anyway. Use disk encryption
+  if that matters.
+
+### ARM64 image (experimental)
+
+- The ARM64 image is compressed with gzip (the Arch Linux ARM kernel cannot mount a zstd squashfs).
+- Tested in QEMU (software emulation) up to the live KDE Plasma session: boot, login, sudo/polkit, lock screen,
+  ModemManager, earlyoom and zram. A full installation was not tested on ARM.
+- It has no Secure Boot support. Mobile broadband (ModemManager, usb_modeswitch) is included.
