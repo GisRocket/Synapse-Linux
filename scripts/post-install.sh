@@ -162,7 +162,7 @@ if [ -n "$FIRST_USER" ] && [ -d "/home/$FIRST_USER" ]; then
     usermod -a -G input "$FIRST_USER" 2>/dev/null || true
 fi
 
-# 2b. The installed system uses normal sudo rules: wheel members must enter thei
+# 2b. The installed system uses normal sudo rules: wheel members must enter their
 # password. Remove the passwordless rules that exist only for the live session.
 mkdir -p /etc/sudoers.d
 rm -f /etc/sudoers.d/10-live* /etc/sudoers.d/10-synapse-nopasswd
@@ -223,7 +223,7 @@ systemctl disable --now synapse-oobe.service 2>/dev/null || true
 if [ -x /usr/local/sbin/synapse-fix-boost-python ]; then
     /usr/local/sbin/synapse-fix-boost-python || true
 fi
-# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigge
+# Rewrite kernel images non-sparsely so Btrfs trailing zero holes do not trigger
 # GRUB "premature end of file" errors on EFI boot.
 cp --sparse=never -f /usr/lib/modules/*cachyos*/vmlinuz /boot/vmlinuz-linux-cachyos 2>/dev/null || true
 cp --sparse=never -f /usr/lib/modules/*zen*/vmlinuz /boot/vmlinuz-linux-zen 2>/dev/null || true
@@ -289,8 +289,8 @@ fi
 mkdir -p /etc/systemd/system/sddm.service.d
 cat > /etc/systemd/system/sddm.service.d/graphics-handoff.conf <<'EOF'
 [Unit]
-Wants=plymouth-quit.service systemd-udev-settle.service
-After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service systemd-udev-settle.service
+Wants=plymouth-quit.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit.service
 EOF
 systemctl daemon-reload 2>/dev/null || true
 install -d -m 0755 /etc/systemd/system/graphical.target.wants
@@ -545,6 +545,7 @@ fi
 systemctl enable sddm.service || true
 systemctl enable NetworkManager.service || true
 systemctl enable NetworkManager-wait-online.service || true
+systemctl enable ModemManager.service || true
 systemctl enable bluetooth.service || true
 systemctl enable upower.service || true
 systemctl enable power-profiles-daemon.service || true
@@ -599,15 +600,15 @@ if command -v kpatch >/dev/null 2>&1; then
     fi
 fi
 
-# 14. Deploy Touchégg configuration and control-center helpe
+# 14. Deploy Touchégg configuration and control-center helper
 mkdir -p /etc/touchegg /usr/local/bin
 if [ -f /etc/skel/.config/touchegg/touchegg.conf ]; then
     cp -f /etc/skel/.config/touchegg/touchegg.conf /etc/touchegg/touchegg.conf 2>/dev/null || true
 fi
 for src in "/usr/local/share/synapse-installer/calamares/bin/synapse-control-center" "/usr/local/bin/synapse-control-center"; do
     if [ -f "$src" ]; then
-        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-cente
-        chmod 0755 /usr/local/bin/synapse-control-cente
+        [ "$src" = /usr/local/bin/synapse-control-center ] || cp -f "$src" /usr/local/bin/synapse-control-center
+        chmod 0755 /usr/local/bin/synapse-control-center
         break
     fi
 done
