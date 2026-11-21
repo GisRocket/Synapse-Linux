@@ -28,14 +28,14 @@ Presentation
 
     MediaPlayer {
         id: slide1Player
-        source: "slideshow/slide1-new.mp4"
+        source: "./slideshow/slide1-new.mp4"
         videoOutput: slide1Video
         audioOutput: AudioOutput { muted: true }
     }
 
     MediaPlayer {
         id: slide2Player
-        source: "slideshow/slide2-new.mp4"
+        source: "./slideshow/slide2-new.mp4"
         videoOutput: slide2Video
         audioOutput: AudioOutput { muted: true }
     }
