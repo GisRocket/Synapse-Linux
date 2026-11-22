@@ -37,6 +37,11 @@ Synapse Linux provides two x86-64 builds (see `build-iso.sh` for exact ISA flag 
 
 > If you are unsure which CPU tier your machine supports, use `x86_64-v2` (compatible with both older and newer CPUs).
 
+> **Virtual machines:** `x86_64-v3` needs the guest to see AVX2. It was tested in QEMU/KVM (`-cpu host`). VirtualBox
+> on a Windows host with Hyper-V active (for example with WSL2 or Windows Sandbox enabled) does not pass AVX2 to the
+> guest, and `x86_64-v3` stops with a kernel panic (`Attempted to kill init! exitcode=0x00000004`) right after boot.
+> In VirtualBox use `x86_64-v2`; test `x86_64-v3` in QEMU/KVM or on real hardware.
+
 ## 3. Minimum Requirements
 
 - **Architecture:** 64-bit x86-64 (`x86_64-v2` or `x86_64-v3`).
