@@ -643,6 +643,13 @@ GRUB_GFXMODE="auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
 GRUB_DISABLE_OS_PROBER="$GRUB_OS_PROBER"
 EOF
+    # ARM64: linux-aarch64 installs /boot/Image and mkinitcpio writes /boot/initramfs-linux.img. GRUB only
+    # looks for initramfs-<kernel file name>.img, so without this the entry has no initrd and the system
+    # cannot mount its root file system. The setting survives kernel updates.
+    if [ "$(uname -m)" = "aarch64" ] && [ -e /boot/Image ]; then
+        sed -i '/^GRUB_EARLY_INITRD_LINUX_CUSTOM=/d' /etc/default/grub
+        echo 'GRUB_EARLY_INITRD_LINUX_CUSTOM="initramfs-linux.img"' >> /etc/default/grub
+    fi
     if command -v grub-mkconfig >/dev/null 2>&1 && [ -d /boot/grub ]; then
         echo "[Synapse Installer] Regenerating GRUB menu with splash screen and dual-boot OS detection..."
         grub-mkconfig -o /boot/grub/grub.cfg 2>/dev/null || true
