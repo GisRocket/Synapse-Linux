@@ -766,4 +766,20 @@ if [ -f /etc/default/grub ]; then
     fi
 fi
 
+# 21b. Fallback EFI loader (EFI/BOOT/BOOTX64.EFI, BOOTAA64.EFI on ARM64) for firmware that ignores
+# NVRAM boot entries. Calamares does not write it any more (installEFIFallback: false): on a dual-boot
+# machine it would overwrite the fallback loader that Windows keeps there. Install it only when that is safe.
+case "$(uname -m)" in
+    aarch64) GRUB_EFI_NAME=grubaa64.efi; FALLBACK_EFI_NAME=BOOTAA64.EFI ;;
+    *)       GRUB_EFI_NAME=grubx64.efi;  FALLBACK_EFI_NAME=BOOTX64.EFI ;;
+esac
+if [ -d /boot/efi/EFI ] && [ ! -d /boot/efi/EFI/Microsoft ] && [ ! -e "/boot/efi/EFI/BOOT/$FALLBACK_EFI_NAME" ]; then
+    for GRUB_EFI in /boot/efi/EFI/*/"$GRUB_EFI_NAME"; do
+        [ -f "$GRUB_EFI" ] || continue
+        mkdir -p /boot/efi/EFI/BOOT
+        cp -f "$GRUB_EFI" "/boot/efi/EFI/BOOT/$FALLBACK_EFI_NAME" || true
+        break
+    done
+fi
+
 echo "[Synapse Installer] Post-installation script completed successfully."
