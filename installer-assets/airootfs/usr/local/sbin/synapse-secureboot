@@ -76,7 +76,8 @@ sign_file() {
 
 sign_kernels() {
     local k
-    for k in /boot/vmlinuz-* /boot/Image; do
+    # /RECOVERY/boot: kernel of the recovery (RE) partition, so the RE also starts with Secure Boot on.
+    for k in /boot/vmlinuz-* /boot/Image /RECOVERY/boot/vmlinuz-*; do
         [ -f "$k" ] || continue
         sign_file "$k"
     done
@@ -235,7 +236,7 @@ cmd_status() {
     [ -f "$MOK_DIR/MOK.cer" ] && echo "MOK key enrolled       : $(key_enrolled && echo yes || echo no)"
     echo "shim on ESP            : $([ -f "$vdir/shimx64.efi" ] && echo yes || echo no)"
     echo "GRUB signed            : $([ -f "$vdir/grubx64.efi" ] && [ -f "$MOK_DIR/MOK.crt" ] && is_signed "$vdir/grubx64.efi" && echo yes || echo no)"
-    local k; for k in /boot/vmlinuz-*; do [ -f "$k" ] || continue; echo "kernel $k signed: $(is_signed "$k" && echo yes || echo no)"; done
+    local k; for k in /boot/vmlinuz-* /RECOVERY/boot/vmlinuz-*; do [ -f "$k" ] || continue; echo "kernel $k signed: $(is_signed "$k" && echo yes || echo no)"; done
     echo "UEFI entry             : $(boot_num_for_label | head -n 1 | sed 's/^/Boot/;s/^$/none/')"
 }
 

@@ -80,6 +80,7 @@ gparted
 granatier
 grub
 grub-btrfs
+inotify-tools
 gsm
 gst-libav
 gst-plugin-pipewire

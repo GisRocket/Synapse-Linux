@@ -153,8 +153,12 @@ changing Secure Boot settings on a Windows dual-boot machine.
   and enroll the key, run `sudo synapse-secureboot default`, and only then turn Secure Boot on in the firmware.
   Turning it on first makes the firmware start the ordinary entry, whose GRUB is signed with your own key only
   ("Security Violation").
-- **Not covered:** the recovery (RE) partition kernel and kernels inside Btrfs snapshots made before `enable` are not
-  signed; with Secure Boot on they will not start. The installer image itself starts with Secure Boot turned off.
+- **Recovery (RE) partition:** `enable` and `resign` also sign the RE kernel (`/RECOVERY/boot/vmlinuz-linux`), so the
+  RE starts with Secure Boot on. If you update the RE from inside the RE, run `sudo synapse-secureboot resign` from the
+  main system afterwards. The first 2026.11.21 images did not sign it; there, sign it once by hand:
+  `sudo sbsign --key /var/lib/synapse/mok/MOK.key --cert /var/lib/synapse/mok/MOK.crt --output /RECOVERY/boot/vmlinuz-linux.signed /RECOVERY/boot/vmlinuz-linux && sudo mv /RECOVERY/boot/vmlinuz-linux.signed /RECOVERY/boot/vmlinuz-linux`
+- **Not covered:** kernels inside Btrfs snapshots made before `enable` are not signed; with Secure Boot on they will
+  not start. The installer image itself starts with Secure Boot turned off.
 - **ARM64:** Secure Boot is not provided for the ARM64 image.
 - **Mobile broadband:** ModemManager, usb_modeswitch, libqmi and libmbim are installed (4G/5G modems).
 
@@ -166,6 +170,9 @@ changing Secure Boot settings on a Windows dual-boot machine.
   keeps there is never overwritten. On machines without Windows (no `EFI/Microsoft`), the post-install step adds it
   for firmware that ignores NVRAM boot entries. With Secure Boot, that fallback GRUB is not trusted: boot through
   the "Synapse Linux (Secure Boot)" entry.
+- **Snapshots in the GRUB menu:** `grub-btrfsd` adds new snapshots to GRUB and needs `inotify-tools`. The first
+  2026.11.21 images did not include it (the service fails at every boot); there, run
+  `sudo pacman -S inotify-tools && sudo systemctl restart grub-btrfsd`.
 - **GRUB updates with Secure Boot:** when `synapse-secureboot enable` was used, a pacman hook rebuilds and re-signs
   the GRUB on the EFI partition after the `grub` package is updated.
 - **Recovery (RE) partition:** it starts as root without a password (and without a login screen). It protects against

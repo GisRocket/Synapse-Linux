@@ -76,6 +76,7 @@ gparted
 granatier
 grub
 grub-btrfs
+inotify-tools
 grub-customizer
 gst-libav
 gst-plugins-bad
