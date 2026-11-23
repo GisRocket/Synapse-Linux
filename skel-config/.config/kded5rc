@@ -1,0 +1,5 @@
+# KF6 kded still reads this file under its KF5 name (kded5rc); kded6rc is ignored.
+# Synapse OOBE (synapse-oobe) is the first-login wizard. KDE's own Welcome Center
+# (plasma-welcome) is started by this kded module and opened a second wizard on top of it.
+[Module-kded_plasma_welcome]
+autoload=false

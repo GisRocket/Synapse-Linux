@@ -6,7 +6,10 @@ This document covers building the ISO images from source, hardware requirements,
 
 Synapse Linux ISOs are not stored in Git (`out/` and `work/` are excluded in `.gitignore`). Build them locally on an Arch Linux / CachyOS `x86_64` system (native or WSL2):
 
-1. **Prerequisites:** Install `archiso`, `xorriso`, `git`, `python`, and `base-devel` on your build host.
+1. **Prerequisites:** Install `archiso`, `xorriso`, `git`, `python`, `base-devel` and `devtools` on your build host,
+   and the AUR helper `paru` (for example from the AUR package `paru-bin`). The `x86_64-v2` build compiles
+   `libpamac-aur` and `pamac-aur` in a clean chroot with `paru` and stops with
+   `[ERROR] За Pamac chroot build са необходими paru и devtools` when one of them is missing.
 2. **User account:** Run `build-iso.sh` as a **regular user with `sudo` access**, **not** directly as `root` (and without prefixing the whole script with `sudo`), because AUR package builds (`makepkg`) refuse root execution. `build-iso.sh` automatically elevates only the required steps via `sudo`:
    ```bash
    useradd -m -G wheel builder
@@ -41,7 +44,7 @@ Synapse Linux provides two x86-64 builds (see `build-iso.sh` for exact ISA flag 
 
 - **Architecture:** 64-bit x86-64 (`x86_64-v2` or `x86_64-v3`).
 - **Memory (RAM):** Minimum 2 GiB (4 GiB+ recommended). Compressed zram swap (`zram-generator`) and `earlyoom` are preconfigured to prevent freezes under memory pressure.
-- **Storage:** Minimum 20 GiB free space (30 GiB+ recommended for automatic partitioning, which includes a 4 GiB `SYNAPSE_RECOVERY` partition).
+- **Storage:** Minimum 20 GiB free space (30 GiB+ recommended for automatic partitioning, which includes a 6 GiB `SYNAPSE_RECOVERY` partition).
 - **Internet connection:** Optional for base offline installation; required if installing extra online packages in the Software Selection step or building the XFCE Recovery Environment (`SYNAPSE_RECOVERY`).
 
 ## 4. Pre-Installation BIOS / UEFI Preparation
@@ -92,7 +95,7 @@ Boot from the USB drive into the Live Plasma session before modifying your disk:
 3. **Partitions:**
    - Select **Erase disk** to format the target drive cleanly.
    - Default filesystem is **Btrfs** with subvolumes (`/@`, `/@home`, `/@snapshots`, `/@log`, `/@cache`).
-   - Automated partitioning creates a 512 MiB `EFI` partition (on UEFI), a 4 GiB `SYNAPSE_RECOVERY` (ext4) partition, and the `root` Btrfs partition.
+   - Automated partitioning creates a 512 MiB `EFI` partition (on UEFI), a 6 GiB `SYNAPSE_RECOVERY` (ext4) partition, and the `root` Btrfs partition.
    - Optional: enable disk encryption (LUKS) or choose an alternative filesystem (`ext4`, `xfs`, `f2fs`) and swap mode (`Swap (file)` by default).
 4. **Software Selection:**
    - Mandatory (`🔒`) groups keep Plasma 6, system services, and Btrfs Snapper protection intact.
@@ -110,7 +113,7 @@ Boot from the USB drive into the Live Plasma session before modifying your disk:
      - If an existing EFI System Partition is **`>= 512 MiB`**, edit it, set Content to **`Keep`** (**do NOT format**), and mount it at **`/boot/efi`** with the `boot` flag.
      - If Windows's EFI System Partition is **smaller than `512 MiB`** (commonly `100 MiB` or `200 MiB`), leave it **completely untouched** (no Mount Point) so Calamares does not warn about size. Instead, from your unallocated space, **Create** a **`512 MiB`** **`fat32`** partition mounted at **`/boot/efi`** with flag **`boot`**.
    - **Root Partition (`/`):** From the remaining unallocated space (`>= 20–30 GiB`), **Create** a **`btrfs`** (or `ext4`) partition and set its Mount Point to **`/`** *(do **not** mount it as `/boot`)*.
-   - **Dual Boot Note:** Remember that the automatic 4 GiB `SYNAPSE_RECOVERY` partition is only created in full-disk Erase Disk installs; alongside/manual installs skip it automatically.
+   - **Dual Boot Note:** Remember that the automatic 6 GiB `SYNAPSE_RECOVERY` partition is only created in full-disk Erase Disk installs; alongside/manual installs skip it automatically.
 3. In **Software Selection**, ensure **`🪟 Поддръжка за Dual Boot (GRUB)` (`os-prober`)** remains checked so GRUB detects Windows Boot Manager across EFI partitions and adds it to the boot menu (`GRUB_TIMEOUT=5`).
 4. On reboot, if your laptop firmware still boots directly into Windows, enter BIOS/UEFI Boot Order and move **Synapse Linux** above **Windows Boot Manager**.
 
@@ -118,4 +121,4 @@ Boot from the USB drive into the Live Plasma session before modifying your disk:
 
 - On first boot, the **Synapse Linux First-Boot Setup (OOBE)** wizard lets you review locale, keyboard, network, theme (`Synapse Dark`, `Glassy Dark`, `Synapse Light`, `Glassy Light`), updates, and Btrfs Snapper settings.
 - System updates automatically create pre/post Btrfs snapshots via `snap-pac`, bootable directly from GRUB via `grub-btrfs`.
-- On automated full-disk installs with network access during installation, GRUB also includes a **Synapse Linux Recovery (XFCE)** boot entry backed by the isolated 4 GiB `SYNAPSE_RECOVERY` partition.
+- On automated full-disk installs with network access during installation, GRUB also includes a **Synapse Linux Recovery (XFCE)** boot entry backed by the isolated 6 GiB `SYNAPSE_RECOVERY` partition.

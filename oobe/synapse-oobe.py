@@ -40,37 +40,158 @@ class WelcomePage(QWizardPage):
         layout.addWidget(intro_text)
         self.setLayout(layout)
 
+def _read_config_value(path, key):
+    """Value of KEY=value in a simple shell-style config file, or None."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith(key + "="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return None
+
+
+def _current_timezone():
+    try:
+        target = os.readlink("/etc/localtime")
+        marker = "zoneinfo/"
+        return target.split(marker, 1)[1] if marker in target else None
+    except OSError:
+        return None
+
+
 class LocalePage(QWizardPage):
+    # (label, locale, KDE translation language)
+    LANGUAGES = [
+        ("Bulgarian", "bg_BG.UTF-8", "bg"),
+        ("English (US)", "en_US.UTF-8", "en_US"),
+        ("German", "de_DE.UTF-8", "de"),
+        ("French", "fr_FR.UTF-8", "fr"),
+        ("Spanish", "es_ES.UTF-8", "es"),
+    ]
+    TIMEZONES = ["Europe/Sofia", "UTC", "Europe/London", "Europe/Berlin", "Europe/Paris",
+                 "America/New_York", "Asia/Tokyo"]
+
     def __init__(self):
         super().__init__()
         self.setTitle("Language & Locale")
-        self.setSubTitle("Select your preferred system language and region.")
-        
+        self.setSubTitle("The installer already set these. Change them only if you want something else.")
+
         layout = QVBoxLayout()
         layout.addWidget(QLabel("System Language:"))
         self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["Bulgarian (bg_BG.UTF-8)", "English (en_US.UTF-8)", "German (de_DE.UTF-8)", "French (fr_FR.UTF-8)", "Spanish (es_ES.UTF-8)"])
+        self.current_lang = _read_config_value("/etc/locale.conf", "LANG") or "en_US.UTF-8"
+        self.kde_langs = {locale: kde_lang for _label, locale, kde_lang in self.LANGUAGES}
+        if self.current_lang not in self.kde_langs:
+            self.lang_combo.addItem(f"Current ({self.current_lang})", self.current_lang)
+        for label, locale, _kde_lang in self.LANGUAGES:
+            self.lang_combo.addItem(f"{label} ({locale})", locale)
+        self.lang_combo.setCurrentIndex(max(0, self.lang_combo.findData(self.current_lang)))
         layout.addWidget(self.lang_combo)
-        
+
         layout.addWidget(QLabel("Time Zone:"))
         self.tz_combo = QComboBox()
-        self.tz_combo.addItems(["Europe/Sofia", "UTC", "Europe/London", "Europe/Paris", "America/New_York", "Asia/Tokyo"])
+        self.current_tz = _current_timezone() or "UTC"
+        zones = list(self.TIMEZONES)
+        if self.current_tz not in zones:
+            zones.insert(0, self.current_tz)
+        self.tz_combo.addItems(zones)
+        self.tz_combo.setCurrentText(self.current_tz)
         layout.addWidget(self.tz_combo)
-        
+
+        layout.addWidget(QLabel("A new language is used after the next login."))
         self.setLayout(layout)
 
+    def validatePage(self):
+        locale = self.lang_combo.currentData()
+        kde_lang = self.kde_langs.get(locale)
+        zone = self.tz_combo.currentText()
+        if locale == self.current_lang and zone == self.current_tz:
+            return True
+        # One root step (one password prompt): generate the locale, set it and the time zone.
+        # Values are passed as arguments, never pasted into the script.
+        script = (
+            'set -e\n'
+            'if [ "$1" != "-" ]; then\n'
+            '  sed -i "s/^#\\($1 UTF-8\\)/\\1/" /etc/locale.gen\n'
+            '  grep -q "^$1 UTF-8" /etc/locale.gen || echo "$1 UTF-8" >> /etc/locale.gen\n'
+            '  locale-gen\n'
+            '  localectl set-locale "LANG=$1"\n'
+            'fi\n'
+            'if [ "$2" != "-" ]; then timedatectl set-timezone "$2"; fi\n'
+        )
+        result = subprocess.run(
+            ["pkexec", "/bin/sh", "-c", script, "synapse-oobe",
+             locale if locale != self.current_lang else "-",
+             zone if zone != self.current_tz else "-"],
+            capture_output=True, text=True)
+        if result.returncode != 0:
+            QMessageBox.warning(self, "Language / Език",
+                                "The change was not applied (cancelled or failed).\n\n"
+                                + (result.stderr.strip().splitlines() or [""])[-1])
+            return True
+        if locale != self.current_lang and kde_lang:
+            # Plasma keeps its own language setting; set it too so the desktop follows the system.
+            subprocess.run(["kwriteconfig6", "--file", "plasma-localerc", "--group", "Formats",
+                            "--key", "LANG", locale], check=False)
+            subprocess.run(["kwriteconfig6", "--file", "plasma-localerc", "--group", "Translations",
+                            "--key", "LANGUAGE", kde_lang], check=False)
+        self.current_lang, self.current_tz = locale, zone
+        return True
+
+
 class KeyboardPage(QWizardPage):
+    # label, LayoutList, VariantList (KDE kxkbrc). Alt+Shift switches between the layouts.
+    LAYOUTS = [
+        ("English (US) + Bulgarian (phonetic)", "us,bg", ",phonetic"),
+        ("English (US) + Bulgarian (traditional)", "us,bg", ","),
+        ("Bulgarian (phonetic) + English (US)", "bg,us", "phonetic,"),
+        ("English (US) only", "us", ""),
+        ("German + English (US)", "de,us", ","),
+        ("French + English (US)", "fr,us", ","),
+    ]
+
     def __init__(self):
         super().__init__()
         self.setTitle("Keyboard Layout")
-        self.setSubTitle("Choose your keyboard layout and variant.")
-        
+        self.setSubTitle("Alt+Shift switches between the layouts.")
+
         layout = QVBoxLayout()
         layout.addWidget(QLabel("Keyboard Layout:"))
         self.kb_combo = QComboBox()
-        self.kb_combo.addItems(["Bulgarian (phonetic)", "Bulgarian (traditional)", "English (US)", "German", "French"])
+        for label, layouts, variants in self.LAYOUTS:
+            self.kb_combo.addItem(label, f"{layouts}|{variants}")
+        self.current = f"{self._kxkb('LayoutList') or 'us,bg'}|{self._kxkb('VariantList') or ',phonetic'}"
+        index = self.kb_combo.findData(self.current)
+        if index < 0:
+            self.kb_combo.insertItem(0, f"Current ({self.current.split('|')[0]})", self.current)
+            index = 0
+        self.kb_combo.setCurrentIndex(index)
         layout.addWidget(self.kb_combo)
         self.setLayout(layout)
+
+    @staticmethod
+    def _kxkb(key):
+        result = subprocess.run(["kreadconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", key],
+                                capture_output=True, text=True)
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    def validatePage(self):
+        selected = self.kb_combo.currentData()
+        if selected == self.current:
+            return True
+        layouts, variants = selected.split("|", 1)
+        for key, value in (("LayoutList", layouts), ("VariantList", variants), ("Use", "true"),
+                           ("Options", "grp:alt_shift_toggle"), ("ResetOldOptions", "true")):
+            subprocess.run(["kwriteconfig6", "--file", "kxkbrc", "--group", "Layout", "--key", key, value],
+                           check=False)
+        # Tell the running Plasma session to reload the keyboard settings (no root needed).
+        subprocess.run(["dbus-send", "--session", "--type=signal", "/Layouts",
+                        "org.kde.keyboard.reloadConfig"], check=False)
+        self.current = selected
+        return True
 
 class NetworkPage(QWizardPage):
     def __init__(self):
@@ -118,8 +239,32 @@ class AccountsPage(QWizardPage):
         self.root_pass_conf = QLineEdit()
         self.root_pass_conf.setEchoMode(QLineEdit.EchoMode.Password)
         layout.addWidget(self.root_pass_conf)
-        
+
+        layout.addWidget(QLabel("Leave empty to keep the root account locked (recommended: use sudo)."))
         self.setLayout(layout)
+
+    def validatePage(self):
+        password = self.root_pass.text()
+        if not password and not self.root_pass_conf.text():
+            return True
+        if password != self.root_pass_conf.text():
+            QMessageBox.warning(self, "Root password", "The two passwords do not match.")
+            return False
+        if len(password) < 4 or ":" in password or "\n" in password:
+            QMessageBox.warning(self, "Root password",
+                                "Use at least 4 characters, without ':' or line breaks.")
+            return False
+        # chpasswd reads "user:password" from stdin, so the password never appears in a process list.
+        result = subprocess.run(["pkexec", "chpasswd"], input=f"root:{password}\n",
+                                capture_output=True, text=True)
+        if result.returncode != 0:
+            QMessageBox.warning(self, "Root password",
+                                "The root password was not changed (cancelled or failed).")
+            return True
+        self.root_pass.clear()
+        self.root_pass_conf.clear()
+        QMessageBox.information(self, "Root password", "The root password has been set.")
+        return True
 
 class UpdateThread(QThread):
     progress_signal = pyqtSignal(str)
@@ -148,33 +293,68 @@ class UpdatePage(QWizardPage):
         self.setSubTitle("Optionally check for the latest packages and security updates.")
         
         layout = QVBoxLayout()
-        self.check_box = QCheckBox("Check for and apply system updates now")
-        self.check_box.setChecked(False)
-        layout.addWidget(self.check_box)
-        
         self.log_output = QTextEdit()
         self.log_output.setReadOnly(True)
         layout.addWidget(self.log_output)
-        
-        self.update_btn = QPushButton("Run Update Check")
+
+        buttons = QHBoxLayout()
+        self.update_btn = QPushButton("Check for Updates")
         self.update_btn.clicked.connect(self.run_update_check)
-        layout.addWidget(self.update_btn)
+        buttons.addWidget(self.update_btn)
+        # Installing needs root and can take long: the package manager shows progress and asks for
+        # the password itself.
+        self.install_btn = QPushButton("Install Updates…")
+        self.install_btn.setEnabled(False)
+        self.install_btn.clicked.connect(self.open_updater)
+        buttons.addWidget(self.install_btn)
+        layout.addLayout(buttons)
         self.setLayout(layout)
 
     def run_update_check(self):
-        if not self.check_box.isChecked():
-            self.log_output.setText("Update check skipped by user.")
-            return
         self.update_btn.setEnabled(False)
+        self.install_btn.setEnabled(False)
         self.log_output.setText("Starting update check...")
         self.thread = UpdateThread()
         self.thread.progress_signal.connect(self.log_output.append)
-        self.thread.finished_signal.connect(lambda: self.update_btn.setEnabled(True))
+        self.thread.progress_signal.connect(
+            lambda text: self.install_btn.setEnabled(text.startswith("Updates available")))
+        self.thread.finished_signal.connect(lambda _ok: self.update_btn.setEnabled(True))
         self.thread.start()
 
+    def open_updater(self):
+        # Same source as the check (checkupdates = pacman). Pamac keeps its own database copies and
+        # could report "up to date" right after checkupdates had found updates.
+        pacman_update = ("echo 'Synapse Linux: system update (pacman -Syu)'; echo; sudo pacman -Syu; "
+                         "echo; read -r -p 'Press Enter to close this window...' _")
+        for cmd in (["konsole", "--hide-menubar", "-e", "bash", "-c", pacman_update],
+                    ["pamac-manager", "--updates"], ["octopi"], ["plasma-discover", "--mode", "update"]):
+            try:
+                subprocess.Popen(cmd, start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+            except OSError:
+                continue
+        QMessageBox.warning(self, "Updates", "No graphical package manager was found.")
+
 class ThemePage(QWizardPage):
+    # look-and-feel package, color scheme, icon theme, Plasma (panel) theme, wallpaper.
+    # plasma-apply-lookandfeel only applies part of a package: it ignores the wallpaper and,
+    # with an unknown icon theme, keeps the old icons. Each part is applied explicitly, through
+    # the Plasma tools (they talk to the running session over D-Bus).
+    THEMES = {
+        1: ("Synapse-Dark", "BreezeDark", "breeze-dark", "breeze-dark",
+            "/usr/share/backgrounds/synapse-linux-dark.png"),
+        2: ("Glassy_Dark", "BreezeDark", "breeze-dark", "WhiteSur-dark",
+            "/usr/share/backgrounds/crystal-dark.jpg"),
+        3: ("Synapse-Light", "BreezeLight", "breeze", "breeze-light",
+            "/usr/share/backgrounds/synapse-linux-light.png"),
+        4: ("Glassy_Light", "BreezeLight", "breeze", "WhiteSur-alt",
+            "/usr/share/backgrounds/crystal-light.jpg"),
+    }
+
     def __init__(self):
         super().__init__()
+        self.applied_id = None
         self.setTitle("Choose Desktop Appearance / Избор на тема")
         self.setSubTitle("Select your preferred Plasma 6 look-and-feel theme and color scheme.")
         
@@ -199,21 +379,43 @@ class ThemePage(QWizardPage):
         layout.addWidget(self.glassy_light_radio)
         self.setLayout(layout)
 
-    def apply_theme(self):
-        theme = "Synapse-Dark"
-        color = "BreezeDark"
-        if self.glassy_dark_radio.isChecked():
-            theme = "Glassy_Dark"
-            color = "BreezeDark"
-        elif self.synapse_light_radio.isChecked():
-            theme = "Synapse-Light"
-            color = "BreezeLight"
-        elif self.glassy_light_radio.isChecked():
-            theme = "Glassy_Light"
-            color = "BreezeLight"
+    def validatePage(self):
+        # Apply when the user leaves this page, so the result is visible right away.
+        self.apply_theme()
+        return True
 
-        subprocess.run(["plasma-apply-lookandfeel", "-a", theme], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["plasma-apply-colorscheme", color], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def apply_theme(self):
+        choice = self.group.checkedId()
+        if choice not in self.THEMES or choice == self.applied_id:
+            return
+        lnf, color, icons, plasma_theme, wallpaper = self.THEMES[choice]
+        steps = [
+            ["plasma-apply-lookandfeel", "--apply", lnf],
+            ["plasma-apply-colorscheme", color],
+            ["/usr/lib/plasma-changeicons", icons],
+            ["plasma-apply-desktoptheme", plasma_theme],
+        ]
+        if os.path.exists(wallpaper):
+            steps.append(["plasma-apply-wallpaperimage", wallpaper])
+
+        failed = []
+        for cmd in steps:
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                failed.append(f"{os.path.basename(cmd[0])}: {exc}")
+                continue
+            # plasma-apply-colorscheme exits with 2 when the scheme is already active.
+            if result.returncode not in (0, 2):
+                message = (result.stderr or result.stdout).strip().splitlines()
+                failed.append(f"{os.path.basename(cmd[0])}: {message[-1] if message else result.returncode}")
+
+        self.applied_id = choice
+        if failed:
+            QMessageBox.warning(
+                self, "Theme / Тема",
+                "Some parts of the theme could not be applied:\n\n" + "\n".join(failed)
+                + "\n\nYou can change the theme later in System Settings → Colors & Themes.")
 
 class BackupPage(QWizardPage):
     def __init__(self):
@@ -261,7 +463,8 @@ class SynapseOOBEWizard(QWizard):
         self.addPage(UpdatePage())
         self.theme_page = ThemePage()
         self.addPage(self.theme_page)
-        self.addPage(BackupPage())
+        self.backup_page = BackupPage()
+        self.addPage(self.backup_page)
         self.addPage(CompletePage())
 
     def _cleanup_autostart(self):
@@ -281,14 +484,29 @@ class SynapseOOBEWizard(QWizard):
             except Exception as e:
                 print(f"Error removing OOBE autostart file: {e}")
 
-        # 3. Disable any systemd service if active
-        subprocess.run(["systemctl", "disable", "--now", "synapse-oobe.service"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 3. Disable the system service only if it is enabled. post-install.sh already disables it,
+        # and calling "systemctl disable" as a normal user opened a polkit password prompt every
+        # time the wizard was closed.
+        enabled = subprocess.run(["systemctl", "is-enabled", "--quiet", "synapse-oobe.service"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if enabled.returncode == 0:
+            subprocess.run(["systemctl", "disable", "--now", "synapse-oobe.service"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def accept(self):
         try:
             self.theme_page.apply_theme()
         except Exception:
             pass
+        # Timeline snapshots are enabled by the installer. The checkbox was never read before, so
+        # unchecking it did nothing. Turning them off needs root: polkit asks for the password only
+        # in this case, which the user chose explicitly.
+        if not self.backup_page.enable_snap.isChecked():
+            enabled = subprocess.run(["systemctl", "is-enabled", "--quiet", "snapper-timeline.timer"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if enabled.returncode == 0:
+                subprocess.run(["pkexec", "systemctl", "disable", "--now", "snapper-timeline.timer"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._cleanup_autostart()
         super().accept()
 

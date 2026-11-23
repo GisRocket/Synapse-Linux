@@ -1140,6 +1140,11 @@ build_pamac_with_aur_helper() {
         ensure_symlink local-repo.db.tar.gz "${local_repo}/local-repo.db"
     fi
 
+    # paru installs the built packages on the build host with this pacman.conf. On a fresh host the
+    # databases of its extra repositories (multilib, chaotic-aur) were never downloaded, and pacman
+    # stopped with "could not find database" after Pamac had been built. Download them first.
+    sudo pacman --config "${helper_pacman_conf}" -Sy || return 1
+
     echo "[INFO] Изтегляне на libpamac-aur и pamac-aur от AUR и компилиране чрез paru в devtools chroot..."
     paru --config "${helper_pacman_conf}" -Syy --mode=aur --noconfirm --skipreview \
         --rebuild=all --redownload=all --localrepo=local-repo \

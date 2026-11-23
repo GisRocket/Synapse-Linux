@@ -1,10 +1,10 @@
 [kdeglobals][General]
 ColorScheme=BreezeLight
-widgetStyle=klassy
+widgetStyle=Klassy
 Name=Synapse Light
 
 [kdeglobals][Icons]
-Theme=breeze-light
+Theme=breeze
 
 [kdeglobals][WM]
 activeBackground=232,234,237
@@ -16,8 +16,8 @@ wallpaper=/usr/share/backgrounds/synapse-linux-light.png
 fillMode=5
 
 [kwinrc][org.kde.kdecoration2]
-library=klassy
-theme=klassy
+library=org.kde.klassy
+theme=Klassy
 
 [KSplash]
 Theme=org.kde.Breeze
