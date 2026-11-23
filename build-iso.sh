@@ -12,6 +12,11 @@ SUDO_KEEPALIVE_PID=""
 BUILD_JOBS="${BUILD_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}"
 TARGET="v3"
 TARGET_SET=0
+# For keys for MOK enrollment, default to ~/.synapse-keys but allow override for CI or other environments.
+MOK_KEYS_DIR="${MOK_KEYS_DIR:-${HOME}/.synapse-keys}"
+MOK_BASE_DIR="${MOK_BASE_DIR:-${REAL_BASE_DIR}}"
+MOK_CRT_FILE="${MOK_CRT_FILE:-MOK.crt}"
+MOK_CER_FILE="${MOK_CER_FILE:-MOK.cer}"
 
 ensure_symlink() {
     local target="$1" link="$2"
@@ -1022,10 +1027,10 @@ setup_profile_config() {
     if [ "${target}" != "arm64" ]; then
         local mok_cert_candidates=(
             "${SYNAPSE_MOK_CERT:-}"
-            "${HOME}/.synapse-keys/MOK.crt"
-            "${HOME}/.synapse-keys/MOK.cer"
-            "${BASE_DIR}/MOK.crt"
-            "${BASE_DIR}/MOK.cer"
+            "${MOK_KEYS_DIR}/MOK.crt"
+            "${MOK_KEYS_DIR}/MOK.cer"
+            "${MOK_BASE_DIR}/MOK.crt"
+            "${MOK_BASE_DIR}/MOK.cer"
         )
         local chosen_cert=""
         for c in "${mok_cert_candidates[@]}"; do
