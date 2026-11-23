@@ -39,6 +39,7 @@
     - polkit
     - polkit-kde-agent
     - zram-generator
+    - rate-mirrors
     - reflector
     - paru
     - yay

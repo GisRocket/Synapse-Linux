@@ -46,5 +46,42 @@ for srv in pipewire.service pipewire-pulse.service wireplumber.service; do
     [ -f "/usr/lib/systemd/user/$srv" ] && ln -sfn "/usr/lib/systemd/user/$srv" "/etc/systemd/user/default.target.wants/$srv" 2>/dev/null || true
 done
 
+# 7. Live session only: no screen dimming, display power-off, suspend or lock screen. The
+# installation takes 20-40 minutes and a black screen in the middle of it looks like a hang.
+# This service is disabled on the installed system, so installed users keep the defaults.
+if id -u synapse >/dev/null 2>&1; then
+    live_config=/home/synapse/.config
+    install -d -m 0755 -o synapse -g users "$live_config"
+    cat > "$live_config/kscreenlockerrc" <<'EOF_LOCK'
+[Daemon]
+Autolock=false
+LockOnResume=false
+Timeout=0
+EOF_LOCK
+    cat > "$live_config/powerdevilrc" <<'EOF_POWER'
+[AC][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[LowBattery][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false
+
+[LowBattery][SuspendAndShutdown]
+AutoSuspendAction=0
+EOF_POWER
+    chown synapse:users "$live_config/kscreenlockerrc" "$live_config/powerdevilrc"
+fi
+
 echo "[synapse-live-setup] Live environment initialization complete."
 exit 0

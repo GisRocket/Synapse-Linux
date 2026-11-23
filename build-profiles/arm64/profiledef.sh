@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Archiso profile definition for Synapse Linux ARM64 (aarch64)
 
-iso_name="Synapse-Linux-2026.08-arm64"
+iso_name="Synapse-Linux-$(date +%Y.%m)-arm64"
 iso_label="SYNAPSE_ARM64_$(date +%Y%m)"
 iso_publisher="Synapse Linux <http://gisrocket.github.io/Synapse-Linux/>"
 iso_application="Synapse Linux Live Installer & Rescue Environment (ARM64)"
