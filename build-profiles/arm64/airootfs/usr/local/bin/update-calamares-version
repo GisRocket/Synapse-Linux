@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+
+# Взема текущите година и месец във формат ГГГГ.ММ (напр. 2026.11)
+VERSION="$(date +%Y.%m)"
+
+for bdesc in /etc/calamares/branding/synapse/branding.desc \
+             /usr/local/share/synapse-installer/calamares/branding/synapse/branding.desc; do
+    if [ -f "$bdesc" ]; then
+        if [ -f "${bdesc}.in" ]; then
+            sed "s/@RELEASE_VERSION@/$VERSION/g" "${bdesc}.in" > "$bdesc"
+        else
+            sed -i -E \
+                -e "s|^([[:space:]]*version:[[:space:]]*)[0-9]{4}\.[0-9]{2}(.*)$|\1${VERSION}\2|" \
+                -e "s|^([[:space:]]*shortVersion:[[:space:]]*)[0-9]{4}\.[0-9]{2}(.*)$|\1${VERSION}\2|" \
+                -e "s|^([[:space:]]*versionedName:[[:space:]]*Synapse Linux )[0-9]{4}\.[0-9]{2}(.*)$|\1${VERSION}\2|" \
+                -e "s|^([[:space:]]*shortVersionedName:[[:space:]]*Synapse )[0-9]{4}\.[0-9]{2}(.*)$|\1${VERSION}\2|" \
+                "$bdesc"
+        fi
+    fi
+done
