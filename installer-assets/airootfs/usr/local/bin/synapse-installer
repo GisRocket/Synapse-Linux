@@ -19,6 +19,10 @@ if [ ! -f /etc/calamares/settings.conf ] || [ ! -f /etc/calamares/modules/partit
     exit 1
 fi
 
+if [ -x /usr/local/bin/update-calamares-version ]; then
+    sudo /usr/local/bin/update-calamares-version 2>/dev/null || true
+fi
+
 # Prepare private isolated library directory for Calamares
 CALAMARES_LIB_DIR="/usr/lib/calamares/lib"
 mkdir -p "$CALAMARES_LIB_DIR" 2>/dev/null || true

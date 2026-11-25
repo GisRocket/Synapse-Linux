@@ -2,7 +2,9 @@
 GRUB_DEFAULT=0
 GRUB_TIMEOUT=5
 GRUB_TIMEOUT_STYLE=menu
-GRUB_DISTRIBUTOR="Synapse Linux"
+# grub-mkconfig appends " Linux" itself: "Synapse Linux" gave the menu entry "Synapse Linux Linux".
+# The EFI folder name (Synapse_Linux) comes from Calamares, not from this setting.
+GRUB_DISTRIBUTOR="Synapse"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0"
 GRUB_CMDLINE_LINUX=""
 
@@ -14,6 +16,10 @@ GRUB_TERMINAL_OUTPUT="console gfxterm"
 
 # Dual-boot support: Enable os-prober to detect Windows / other Linux OSes
 GRUB_DISABLE_OS_PROBER=false
+
+# grub's 31_efi_bootnext adds one "(EFI BootNext)" entry per firmware boot entry (DVD drive,
+# network card, this system's own entry...). os-prober already lists Windows and other systems.
+GRUB_DISABLE_BOOTNEXT=true
 
 # Theme and background
 GRUB_BACKGROUND="/usr/share/backgrounds/synapse-linux-dark.png"

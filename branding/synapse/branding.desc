@@ -11,10 +11,10 @@ windowPlacement: center
 strings:
     productName:         Synapse Linux
     shortProductName:    Synapse
-    version:             2026.08 Rolling
-    shortVersion:        2026.08
-    versionedName:       Synapse Linux 2026.08
-    shortVersionedName:  Synapse 2026.08
+    version:             2026.11 Rolling
+    shortVersion:        2026.11
+    versionedName:       Synapse Linux 2026.11
+    shortVersionedName:  Synapse 2026.11
     bootloaderEntryName: Synapse Linux
     productUrl:          http://gisrocket.github.io/Synapse-Linux/
     supportUrl:          https://wiki.archlinux.org/

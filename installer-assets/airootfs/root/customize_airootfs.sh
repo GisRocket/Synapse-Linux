@@ -65,6 +65,19 @@ if [ -d "$source" ]; then
     cp -a "$source/." "$destination/" 2>/dev/null || true
 fi
 
+# Update Calamares branding version to the ISO build month (YYYY.MM)
+build_ym="$(date +%Y.%m)"
+for bdesc in "$destination/branding/synapse/branding.desc" "$source/branding/synapse/branding.desc"; do
+    if [ -f "$bdesc" ]; then
+        sed -i -E \
+            -e "s|^([[:space:]]*version:[[:space:]]*)[0-9]{4}\.[0-9]{2}(.*)$|\1${build_ym}\2|" \
+            -e "s|^([[:space:]]*shortVersion:[[:space:]]*)[0-9]{4}\.[0-9]{2}(.*)$|\1${build_ym}\2|" \
+            -e "s|^([[:space:]]*versionedName:[[:space:]]*Synapse Linux )[0-9]{4}\.[0-9]{2}(.*)$|\1${build_ym}\2|" \
+            -e "s|^([[:space:]]*shortVersionedName:[[:space:]]*Synapse )[0-9]{4}\.[0-9]{2}(.*)$|\1${build_ym}\2|" \
+            "$bdesc"
+    fi
+done
+
 # Scripts copied from the payload may lose their executable bit (git on Windows); restore it.
 chmod 0755 /etc/calamares/scripts/* 2>/dev/null || true
 

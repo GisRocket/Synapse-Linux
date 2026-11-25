@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Archiso profile definition for Synapse Linux x86_64-v2 (Compatibility Build)
 
-iso_name="Synapse-Linux-2026.08-x86_64-v2"
+iso_name="Synapse-Linux-$(date +%Y.%m)-x86_64-v2"
 iso_label="SYNAPSE_V2_$(date +%Y%m)"
 iso_publisher="Synapse Linux <http://gisrocket.github.io/Synapse-Linux/>"
 iso_application="Synapse Linux Live Installer & Rescue Environment (x86_64-v2)"

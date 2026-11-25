@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Archiso profile definition for Synapse Linux x86_64-v3 (AVX2/BMI2 Optimized)
 
-iso_name="Synapse-Linux-2026.08-x86_64-v3"
+iso_name="Synapse-Linux-$(date +%Y.%m)-x86_64-v3"
 iso_label="SYNAPSE_V3_$(date +%Y%m)"
 iso_publisher="Synapse Linux <http://gisrocket.github.io/Synapse-Linux/>"
 iso_application="Synapse Linux Live Installer & Rescue Environment (x86_64-v3)"

@@ -1,8 +1,0 @@
-[LookAndFeel]
-API=plasma
-Name=synapse
-PlasmaTheme=breeze-dark
-ColorScheme=SynapseDark
-widgetStyle=klassy
-font=Noto Sans
-fixed=Noto Sans Mono

@@ -12,11 +12,6 @@ SUDO_KEEPALIVE_PID=""
 BUILD_JOBS="${BUILD_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}"
 TARGET="v3"
 TARGET_SET=0
-# For keys for MOK enrollment, default to ~/.synapse-keys but allow override for CI or other environments.
-MOK_KEYS_DIR="${MOK_KEYS_DIR:-${HOME}/.synapse-keys}"
-MOK_BASE_DIR="${MOK_BASE_DIR:-${REAL_BASE_DIR}}"
-MOK_CRT_FILE="${MOK_CRT_FILE:-MOK.crt}"
-MOK_CER_FILE="${MOK_CER_FILE:-MOK.cer}"
 
 ensure_symlink() {
     local target="$1" link="$2"
@@ -247,13 +242,58 @@ ensure_repository_mirrorlists() {
 ensure_host_build_dependencies() {
     local target="${1:-}"
     local -a packages=(archiso base-devel curl devtools git grub pacman-contrib pacman-mirrorlist vulkan-headers sbsigntools mokutil openssl)
-    if [[ "${target}" = "arm64" || "${target}" = "aarch64" || "${target}" = "all" ]] && \
-       [ "$(uname -m)" = "x86_64" ]; then
-        packages+=(qemu-user-static qemu-user-static-binfmt)
+    if [[ "${target}" = "arm64" || "${target}" = "aarch64" || "${target}" = "all" ]]; then
+        packages+=(rate-mirrors)
+        if [ "$(uname -m)" = "x86_64" ]; then
+            packages+=(qemu-user-static qemu-user-static-binfmt)
+        fi
     fi
     echo "[INFO] Проверка и инсталиране на build зависимостите на хоста..."
     sudo pacman -Syy --needed --noconfirm "${packages[@]}" || return 1
     require_commands curl git makepkg mkarchiso repo-add pacman-conf grub-install pacman-key openssl
+}
+
+rank_arm64_mirrors() {
+    local pacman_conf="$1"
+    local mirror_list="${AUR_CACHE_DIR}/rate-mirrors-archarm.conf"
+    local ranked_conf="${pacman_conf}.ranked"
+    local mirror_count=0
+
+    if ! command -v rate-mirrors >/dev/null 2>&1; then
+        echo "[WARN] rate-mirrors липсва; ARM64 build-ът ще използва mirror-ите от pacman.conf." >&2
+        return 0
+    fi
+
+    rm -f "${mirror_list}" "${mirror_list}.tmp"
+    : > "${mirror_list}"
+    echo "[INFO] Търсене на най-бързите Arch Linux ARM огледала с rate-mirrors..."
+    if rate-mirrors archarm > "${mirror_list}.tmp" && grep -qE '^[[:space:]]*Server[[:space:]]*=' "${mirror_list}.tmp"; then
+        mv -f "${mirror_list}.tmp" "${mirror_list}"
+        mirror_count="$(grep -cE '^[[:space:]]*Server[[:space:]]*=' "${mirror_list}")"
+    else
+        rm -f "${mirror_list}.tmp"
+        echo "[WARN] Не успях да намеря бързи Arch Linux ARM огледала; запазвам текущия mirror." >&2
+    fi
+
+    if ((mirror_count)); then
+        awk -v mirror_file="${mirror_list}" '
+            BEGIN {
+                while ((getline line < mirror_file) > 0) {
+                    if (line ~ /^[[:space:]]*Server[[:space:]]*=/) mirrors[++mirror_count] = line
+                }
+                close(mirror_file)
+            }
+            /^\[[^]]+\]$/ { section = $0 }
+            /^[[:space:]]*Server[[:space:]]*=/ && section ~ /^\[(core|extra|community|alarm)\]$/ {
+                for (i = 1; i <= mirror_count; i++) print mirrors[i]
+                next
+            }
+            { print }
+        ' "${pacman_conf}" > "${ranked_conf}" && mv -f "${ranked_conf}" "${pacman_conf}" || return 1
+    fi
+
+    cp -f "${pacman_conf}" "${AUR_CACHE_DIR}/arm64-ranked-pacman.conf" || return 1
+    echo "[INFO] rate-mirrors избра ${mirror_count} Arch Linux ARM огледала."
 }
 
 ensure_aarch64_qemu() {
@@ -296,8 +336,10 @@ build_arm64_aur_packages() {
     local profile_build="$1" root="${AUR_CACHE_DIR}/aarch64-buildroot"
     local chroot_conf="${AUR_CACHE_DIR}/aarch64-pacman.conf"
     local pkgdest pkg cache_dir repo_dir target_local_repo
-    local -a missing=() uncached=() packages=()
+    local -a missing=() uncached=() packages=() repo_available=()
     local dbpath="${AUR_CACHE_DIR}/aarch64-sync"
+    local arch4edu_key_id=7931B6D628C8D3BA
+    local arch4edu_key_file="${AUR_CACHE_DIR}/arch4edu.gpg"
 
     require_commands pacstrap arch-chroot runuser curl git || return 1
     sed -E '/^[[:space:]]*CacheDir[[:space:]]*=/d' "${profile_build}/pacman.conf" > "${chroot_conf}"
@@ -306,6 +348,10 @@ build_arm64_aur_packages() {
     fi
 
     mkdir -p "${dbpath}/sync" "${AUR_CACHE_DIR}/packages/arm64"
+    # Arch4edu publishes signed AArch64 builds of some AUR packages. Trust its
+    # documented signing key so pacman can prefer those binaries over makepkg.
+    sudo pacman-key --recv-keys "${arch4edu_key_id}" || return 1
+    sudo pacman-key --lsign-key "${arch4edu_key_id}" || return 1
     sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sy --noconfirm || return 1
     local -A avail_map=()
     local apkg
@@ -313,12 +359,18 @@ build_arm64_aur_packages() {
         [ -n "${apkg}" ] && avail_map["${apkg}"]=1
     done < <(
         sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sl | awk '{print $2}'
-        sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sg | awk '{print $1}'
+        # A package list may contain pacman group targets (e.g. xfce4), too.
+        # Keep both the group name and its member package names.
+        sudo pacman --config "${profile_build}/pacman.conf" --dbpath "${dbpath}" -Sg | awk '{print $1; print $2}'
     )
     ((${#avail_map[@]})) || return 1
     while IFS= read -r pkg; do
         [ -n "${pkg}" ] || continue
-        [ -n "${avail_map[${pkg}]:-}" ] || missing+=("${pkg}")
+        if [ -n "${avail_map[${pkg}]:-}" ]; then
+            repo_available+=("${pkg}")
+        else
+            missing+=("${pkg}")
+        fi
     done < <(tr -d '\r' < "${profile_build}/packages.aarch64" | awk '!/^[[:space:]]*#/ && NF {print $1}')
 
     # These are host build tooling or x86-only packages, not ARM ISO payload.
@@ -350,12 +402,15 @@ build_arm64_aur_packages() {
         fi
     done
 
+    echo "[INFO] ARM64 пакетите/групите: ${#repo_available[@]} налични в pacman хранилища, $((${#missing[@]} - ${#uncached[@]})) използват локален бинарен кеш, ${#uncached[@]} за компилиране."
+
     if ((${#uncached[@]})); then
         # Arch Linux ARM's official packages are signed by this key, but it is
         # not always fully trusted by a fresh Arch host keyring. Verify and locally
         # trust the published full fingerprint before pacstrap verifies packages.
         sudo pacman-key --recv-keys 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
         sudo pacman-key --lsign-key 68B3537F39A313B3E574D06777193F152BDBE6A6 || return 1
+        sudo pacman-key --export "${arch4edu_key_id}" > "${arch4edu_key_file}" || return 1
 
         if [ ! -f "${root}/.synapse-aarch64-bootstrap" ]; then
             mkdir -p "${root}"
@@ -363,6 +418,10 @@ build_arm64_aur_packages() {
             sudo touch "${root}/.synapse-aarch64-bootstrap"
         fi
         sudo install -m 0644 "${chroot_conf}" "${root}/etc/pacman.conf"
+        sudo install -m 0644 "${arch4edu_key_file}" "${root}/root/arch4edu.gpg"
+        sudo arch-chroot "${root}" /usr/bin/pacman-key --add /root/arch4edu.gpg || return 1
+        sudo arch-chroot "${root}" /usr/bin/pacman-key --lsign-key "${arch4edu_key_id}" || return 1
+        sudo rm -f "${root}/root/arch4edu.gpg" "${arch4edu_key_file}"
         sudo rm -f "${root}/var/lib/pacman/db.lck"
         if grep -Eq '^[[:space:]]*#?[[:space:]]*MAKEFLAGS=' "${root}/etc/makepkg.conf"; then
             sudo sed -i -E "s|^[[:space:]]*#?[[:space:]]*MAKEFLAGS=.*|MAKEFLAGS=\"-j${BUILD_JOBS}\"|" "${root}/etc/makepkg.conf"
@@ -375,15 +434,6 @@ build_arm64_aur_packages() {
         fi
         printf '%s\n' 'aurbuild ALL=(ALL) NOPASSWD: ALL' | sudo tee "${root}/etc/sudoers.d/90-aurbuild" >/dev/null
         sudo chmod 0440 "${root}/etc/sudoers.d/90-aurbuild"
-
-        # Bootstrap paru inside the aarch64 buildroot using root pacman -U (never sudo inside QEMU binfmt).
-        if [ ! -x "${root}/usr/bin/paru" ]; then
-            local paru_cache="${AUR_CACHE_DIR}/packages/arm64/paru"
-            mkdir -p "${paru_cache}"
-            sudo mkdir -p "${root}/var/cache/synapse-aur/install-paru"
-            sudo cp -f "${paru_cache}"/paru-*.pkg.tar.* "${root}/var/cache/synapse-aur/install-paru/"
-            sudo arch-chroot "${root}" /usr/bin/bash -lc 'pacman -U --noconfirm /var/cache/synapse-aur/install-paru/paru-*.pkg.tar.*' || return 1
-        fi
 
         local -A arm64_visited=()
         build_arm64_one() {
@@ -439,6 +489,13 @@ print(res[0]["PackageBase"] if res else "")' "${target_pkg}")"
                 sudo sed -i 's|makefile\.linux_x86_asm_gcc_4\.X|makefile.linux_any_cpu_gcc_4.X|g' "${root}${src_dir}/PKGBUILD"
             fi
 
+            if [[ "${pkgbase}" == "kwin-effects-better-blur-dx" && -f "${root}${src_dir}/PKGBUILD" ]]; then
+                # Qt 6.12's Qml config requests QmlIntegration from a parent
+                # cmake directory; point CMake at the actual package config.
+                sudo sed -i '/-D BETTERBLUR_X11=OFF/a\        -D Qt6QmlIntegration_DIR=/usr/lib/cmake/Qt6QmlIntegration' \
+                    "${root}${src_dir}/PKGBUILD"
+            fi
+
             sudo arch-chroot "${root}" /usr/bin/chown -R aurbuild:aurbuild "${src_dir}" "${pkgdest}" || return 1
             local srcinfo
             srcinfo="$(sudo arch-chroot "${root}" /usr/bin/runuser -u aurbuild -- /usr/bin/bash -lc "cd ${src_dir} && makepkg --printsrcinfo")" || return 1
@@ -488,7 +545,17 @@ print(res[0]["PackageBase"] if res else "")' "${target_pkg}")"
             fi
 
             if ((${#repo_deps[@]})); then
-                sudo arch-chroot "${root}" /usr/bin/pacman -S --needed --noconfirm --asdeps "${repo_deps[@]}" || return 1
+                local repo_dep_attempt=1
+                while ! sudo arch-chroot "${root}" /usr/bin/pacman -S --needed --noconfirm --asdeps "${repo_deps[@]}"; do
+                    if ((repo_dep_attempt >= 3)); then
+                        echo "[ERROR] Неуспешно инсталиране на ARM64 repo зависимости след ${repo_dep_attempt} опита." >&2
+                        return 1
+                    fi
+                    echo "[WARN] ARM64 mirror-ът не предостави пакетите от синхронизираната база; обновяване на базите и повторен опит (${repo_dep_attempt}/3)..." >&2
+                    sudo arch-chroot "${root}" /usr/bin/pacman -Syy --noconfirm || return 1
+                    repo_dep_attempt=$((repo_dep_attempt + 1))
+                    sleep 2
+                done
             fi
             for dep in "${aur_deps[@]}"; do
                 build_arm64_one "${dep}" || return 1
@@ -538,6 +605,21 @@ print(res[0]["PackageBase"] if res else "")' "${target_pkg}")"
             fi
         }
 
+        # Build and install paru first when it is absent from the buildroot.
+        # Prefer the signed AArch64 binary repository package, then fall back to AUR.
+        if [ ! -x "${root}/usr/bin/paru" ]; then
+            if sudo arch-chroot "${root}" /usr/bin/pacman -S --needed --noconfirm paru; then
+                echo "[INFO] Използва се готовият ARM64 пакет paru от pacman хранилище."
+            else
+                echo "[WARN] Няма използваем готов ARM64 пакет paru; изграждане от AUR..." >&2
+                build_arm64_one paru || return 1
+            fi
+            [ -x "${root}/usr/bin/paru" ] || {
+                echo "[ERROR] paru не беше инсталиран в ARM64 buildroot след успешно изграждане." >&2
+                return 1
+            }
+        fi
+
         for pkg in "${uncached[@]}"; do
             [ "${pkg}" != "paru" ] || continue
             build_arm64_one "${pkg}" || return 1
@@ -560,10 +642,15 @@ print(res[0]["PackageBase"] if res else "")' "${target_pkg}")"
     mkdir -p "${target_local_repo}" "${profile_build}/airootfs/usr/local/share/synapse-installer"
     cp -a "${repo_dir}"/local-repo.db* "${repo_dir}"/local-repo.files* "${target_local_repo}/" 2>/dev/null || true
     if [ -f "${BASE_DIR}/build-profiles/arm64/pacman.conf" ]; then
-        cp -f "${BASE_DIR}/build-profiles/arm64/pacman.conf" \
-            "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+        local installer_pacman_conf="${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+        if [ -f "${AUR_CACHE_DIR}/arm64-ranked-pacman.conf" ]; then
+            cp -f "${AUR_CACHE_DIR}/arm64-ranked-pacman.conf" "${installer_pacman_conf}"
+            sed -i -E '/^[[:space:]]*CacheDir[[:space:]]*=/d' "${installer_pacman_conf}"
+        else
+            cp -f "${BASE_DIR}/build-profiles/arm64/pacman.conf" "${installer_pacman_conf}"
+        fi
         printf '\n[local-repo]\nSigLevel = Optional TrustAll\nServer = file:///usr/share/synapse-local-repo\n' \
-            >> "${profile_build}/airootfs/usr/local/share/synapse-installer/pacman.conf"
+            >> "${installer_pacman_conf}"
     fi
 }
 
@@ -1027,10 +1114,10 @@ setup_profile_config() {
     if [ "${target}" != "arm64" ]; then
         local mok_cert_candidates=(
             "${SYNAPSE_MOK_CERT:-}"
-            "${MOK_KEYS_DIR}/MOK.crt"
-            "${MOK_KEYS_DIR}/MOK.cer"
-            "${MOK_BASE_DIR}/MOK.crt"
-            "${MOK_BASE_DIR}/MOK.cer"
+            "${HOME}/.synapse-keys/MOK.crt"
+            "${HOME}/.synapse-keys/MOK.cer"
+            "${BASE_DIR}/MOK.crt"
+            "${BASE_DIR}/MOK.cer"
         )
         local chosen_cert=""
         for c in "${mok_cert_candidates[@]}"; do
@@ -1179,6 +1266,11 @@ build_pamac_with_aur_helper() {
         repo-add "${local_repo}/local-repo.db.tar.gz" "${local_packages[@]}" || return 1
         ensure_symlink local-repo.db.tar.gz "${local_repo}/local-repo.db"
     fi
+
+    # paru installs the built packages on the build host with this pacman.conf. On a fresh host the
+    # databases of its extra repositories (multilib, chaotic-aur) were never downloaded, and pacman
+    # stopped with "could not find database" after Pamac had been built. Download them first.
+    sudo pacman --config "${helper_pacman_conf}" -Sy || return 1
 
     echo "[INFO] Изтегляне на libpamac-aur и pamac-aur от AUR и компилиране чрез paru в devtools chroot..."
     paru --config "${helper_pacman_conf}" -Syy --mode=aur --noconfirm --skipreview \
@@ -1387,6 +1479,10 @@ build_target() {
         if ! grep -Eq '^[[:space:]]*DisableDownloadTimeout([[:space:]]|$)' "${profile_build}/pacman.conf"; then
             sed -i '/^\[options\]/a DisableDownloadTimeout' "${profile_build}/pacman.conf"
         fi
+    fi
+
+    if [ "${target}" = "arm64" ]; then
+        rank_arm64_mirrors "${profile_build}/pacman.conf" || return 1
     fi
 
     if [ "${target}" = "arm64" ] && [ "${host_arch}" = "x86_64" ]; then
