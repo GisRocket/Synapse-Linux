@@ -133,14 +133,15 @@ fi
 # keeps pacman usable immediately and avoids empty-keyring failures.
 if command -v pacman-key >/dev/null 2>&1; then
     pacman-key --init 2>/dev/null || true
-pacman_keyrings=(archlinux)
-if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then
-    pacman_keyrings+=(archlinuxarm)
-fi
-if [ -f /usr/share/pacman/keyrings/cachyos.gpg ]; then
-    pacman_keyrings+=(cachyos)
-fi
-pacman-key --populate "${pacman_keyrings[@]}" 2>/dev/null || true
+    pacman_keyrings=()
+    for kr in archlinux archlinuxarm cachyos arch4edu; do
+        if [ -f "/usr/share/pacman/keyrings/${kr}.gpg" ]; then
+            pacman_keyrings+=("${kr}")
+        fi
+    done
+    if [ "${#pacman_keyrings[@]}" -gt 0 ]; then
+        pacman-key --populate "${pacman_keyrings[@]}" 2>/dev/null || true
+    fi
 fi
 
 # Redirect calamares command to isolated wrapper script
