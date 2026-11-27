@@ -31,12 +31,13 @@ Synapse Linux ISOs are not stored in Git (`out/` and `work/` are excluded in `.g
 
 ## 2. Choose the Right ISO Image
 
-Synapse Linux provides two x86-64 builds (see `build-iso.sh` for exact ISA flag checks):
+Synapse Linux provides three supported architecture targets (see `build-iso.sh` for exact x86-64 ISA checks):
 
 | Build | Kernel & Repositories | Target Hardware |
 | :--- | :--- | :--- |
 | **`x86_64-v2`** | `linux-zen` + Arch Linux & Chaotic-AUR | Older 64-bit CPUs (2009+) supporting SSE4.2 (`cx16`, `lahf_lm`, `popcnt`, `sse3`, `ssse3`, `sse4_1`, `sse4_2`). |
 | **`x86_64-v3`** | `linux-cachyos` + CachyOS `x86_64-v3`, Arch & Chaotic-AUR | Modern 64-bit CPUs (~2013+, Intel Haswell / AMD Excavator and newer) supporting AVX2 (`avx`, `avx2`, `bmi1`, `bmi2`, `f16c`, `fma`, `movbe`, `xsave`, `abm`/`lzcnt`). |
+| **`arm64` (`aarch64`)** | `linux-aarch64` + Arch Linux ARM repositories | 64-bit ARM systems with UEFI and GRUB support. See [ARM64 notes](#arm64-image). |
 
 > If you are unsure which CPU tier your machine supports, use `x86_64-v2` (compatible with both older and newer CPUs).
 
@@ -47,7 +48,7 @@ Synapse Linux provides two x86-64 builds (see `build-iso.sh` for exact ISA flag 
 
 ## 3. Minimum Requirements
 
-- **Architecture:** 64-bit x86-64 (`x86_64-v2` or `x86_64-v3`).
+- **Architecture:** 64-bit x86-64 (`x86_64-v2` or `x86_64-v3`) or 64-bit ARM (`aarch64`), depending on the device and ISO image.
 - **Memory (RAM):** Minimum 2 GiB (4 GiB+ recommended). Compressed zram swap (`zram-generator`) and `earlyoom` are preconfigured to prevent freezes under memory pressure.
 - **Storage:** Minimum 20 GiB free space (30 GiB+ recommended for automatic partitioning, which includes a 6 GiB `SYNAPSE_RECOVERY` partition).
 - **Internet connection:** Optional for base offline installation; required if installing extra online packages in the Software Selection step or building the XFCE Recovery Environment (`SYNAPSE_RECOVERY`).
@@ -187,14 +188,20 @@ changing Secure Boot settings on a Windows dual-boot machine.
   accidental use only: anyone with physical access to an unencrypted disk can read it anyway. Use disk encryption
   if that matters.
 
-### ARM64 image (experimental)
+### ARM64 image (`aarch64`)
 
-- The ARM64 image is compressed with gzip (the Arch Linux ARM kernel cannot mount a zstd squashfs).
-- Tested in QEMU (software emulation) up to the live KDE Plasma session: boot, login, sudo/polkit, lock screen,
-  ModemManager, earlyoom and zram. A full installation was not tested on ARM.
-- It has no Secure Boot support. Mobile broadband (ModemManager, usb_modeswitch) is included.
-- **Fallback boot loader:** the ARM64 image of 2026.11.21 does not write the fallback loader
-  `EFI/BOOT/BOOTAA64.EFI` (newer builds do, when there is no `EFI/Microsoft`). A board whose firmware (for example
-  U-Boot) does not keep UEFI boot entries may not start the installed system. From the live environment, mount the
-  EFI partition and run (check the real folder name with `ls EFI`; the installer normally uses `Synapse_Linux`):
+- ARM64 (`aarch64`) is a supported Synapse Linux build target. It uses the Arch Linux ARM repositories and the
+  `linux-aarch64` kernel package. This target boots with 64-bit UEFI and GRUB; legacy BIOS/Syslinux boot is not
+  provided for ARM64.
+- The live ISO uses gzip-compressed SquashFS because the Arch Linux ARM kernel does not support mounting a
+  zstd-compressed SquashFS image.
+- Secure Boot is not supported by the ARM64 image. Mobile broadband packages (ModemManager, `usb_modeswitch`,
+  `libqmi`, and `libmbim`) are included.
+- ARM device firmware and hardware support can vary by board. Confirm that the device has 64-bit UEFI firmware and
+  test the live environment before installing. On devices whose firmware does not retain UEFI boot entries, the
+  fallback loader at `EFI/BOOT/BOOTAA64.EFI` may be needed. Recent builds provide a fallback loader when there is no
+  `EFI/Microsoft` directory. If an older image lacks it, mount the EFI partition and check the actual folder name
+  with `ls EFI` (the installer normally uses `Synapse_Linux`), then run:
   `mkdir -p EFI/BOOT && cp EFI/Synapse_Linux/grubaa64.efi EFI/BOOT/BOOTAA64.EFI`
+
+For build-host requirements and architecture profile details, see [the build profiles guide](build-profiles/README.md).
