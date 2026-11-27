@@ -266,7 +266,7 @@ EOF
 
 # Copy themes globally so KDE Plasma defaults to Synapse theme and includes Glassy
 install -d -m 0755 /usr/share/plasma/look-and-feel /usr/share/plasma/desktoptheme /usr/share/icons
-for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-Light Glassy_Dark Glassy_Light Glassy-dark Glassy-Light; do
+for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-Light "Glassy Dark" "Glassy Light" Glassy_Dark Glassy_Light Glassy-dark Glassy-Light; do
     for t_path in "$skel_dir/.local/share/plasma/look-and-feel/$theme" "$source/skel-config/.local/share/plasma/look-and-feel/$theme"; do
         if [ -d "$t_path" ]; then
             cp -a "$t_path" /usr/share/plasma/look-and-feel/

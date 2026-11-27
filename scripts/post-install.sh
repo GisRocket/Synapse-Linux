@@ -338,7 +338,7 @@ fi
 # not run first-start layout scripts from a user's home directory, so Synapse
 # Dark must exist in the global package path before the first login.
 mkdir -p /usr/share/plasma/look-and-feel /usr/share/plasma/desktoptheme /usr/share/icons /usr/share/wallpapers /etc/X11/xorg.conf.d /etc/xdg
-for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-Light Glassy_Dark Glassy_Light Glassy-dark Glassy-Light \
+for theme in Synapse-Dark Synapse-Light synapse synapse-light Gnome-Dark Gnome-Light Glassy\ Dark Glassy\ Light Glassy_Dark Glassy_Light Glassy-dark Glassy-Light \
     "Longhorn - Slate Blue" "Longhorn - Slate Light" Ubuntu-Light Ubuntu-Dark \
     "WinXP-Luna (Light)" "WinXP-Zune (Dark)" WinXP-Homestead; do
     if [ -d "/etc/skel/.local/share/plasma/look-and-feel/$theme" ]; then

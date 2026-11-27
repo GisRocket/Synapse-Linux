@@ -62,6 +62,51 @@ def _current_timezone():
         return None
 
 
+def _set_plasma_drawer_meta_shortcut(enabled):
+    """Give the Plasma Drawer applet Meta, or release it for the normal launcher."""
+    path = os.path.expanduser("~/.config/plasma-org.kde.plasma.desktop-appletsrc")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return False
+
+    applet_sections = []
+    for index, line in enumerate(lines):
+        if line.startswith("[Containments][") and "][Applets][" in line and line.endswith("]"):
+            section_end = next((pos for pos in range(index + 1, len(lines))
+                                if lines[pos].startswith("[")), len(lines))
+            if any(item.strip() == "plugin=p-connor.plasma-drawer"
+                   for item in lines[index + 1:section_end]):
+                applet_sections.append((index, section_end, line[:-1] + "][Shortcuts]"))
+
+    if not applet_sections:
+        return not enabled
+
+    value = "Meta" if enabled else ""
+    for _section_start, section_end, shortcuts_header in reversed(applet_sections):
+        header_index = next((pos for pos in range(section_end, len(lines))
+                             if lines[pos] == shortcuts_header), None)
+        if header_index is not None:
+            end = next((pos for pos in range(header_index + 1, len(lines))
+                        if lines[pos].startswith("[")), len(lines))
+            key_index = next((pos for pos in range(header_index + 1, end)
+                              if lines[pos].startswith("global=")), None)
+            if key_index is None:
+                lines.insert(end, f"global={value}")
+            else:
+                lines[key_index] = f"global={value}"
+        elif enabled:
+            lines[section_end:section_end] = [shortcuts_header, "global=Meta", ""]
+
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+    except OSError:
+        return False
+    return True
+
+
 class LocalePage(QWizardPage):
     # (label, locale, KDE translation language)
     LANGUAGES = [
@@ -337,19 +382,38 @@ class UpdatePage(QWizardPage):
         QMessageBox.warning(self, "Updates", "No graphical package manager was found.")
 
 class ThemePage(QWizardPage):
-    # look-and-feel package, color scheme, icon theme, Plasma (panel) theme, wallpaper.
+    # look-and-feel package, color scheme, icon theme, Plasma (panel) theme, wallpaper,
+    # and an optional Klassy window decoration preset.
     # plasma-apply-lookandfeel only applies part of a package: it ignores the wallpaper and,
     # with an unknown icon theme, keeps the old icons. Each part is applied explicitly, through
     # the Plasma tools (they talk to the running session over D-Bus).
     THEMES = {
         1: ("Synapse-Dark", "BreezeDark", "breeze-dark", "breeze-dark",
             "/usr/share/backgrounds/synapse-linux-dark.png"),
-        2: ("Glassy_Dark", "BreezeDark", "breeze-dark", "WhiteSur-dark",
-            "/usr/share/backgrounds/crystal-dark.jpg"),
+        2: ("Glassy Dark", "BreezeDark", "breeze-dark", "WhiteSur-dark",
+            "/usr/share/backgrounds/crystal-dark.jpg", "Glassy macOS"),
         3: ("Synapse-Light", "BreezeLight", "breeze", "breeze-light",
             "/usr/share/backgrounds/synapse-linux-light.png"),
-        4: ("Glassy_Light", "BreezeLight", "breeze", "WhiteSur-alt",
-            "/usr/share/backgrounds/crystal-light.jpg"),
+        4: ("Glassy Light", "BreezeLight", "klassy", "WhiteSur-alt",
+            "/usr/share/backgrounds/crystal-light.jpg", "Glassy macOS"),
+        5: ("Gnome-Light", "KvGnomeAlt", "breeze-dark", "Zephyr",
+            "/usr/share/wallpapers/Gnome/gnome-light.jpg", "Gnome"),
+        6: ("Gnome-Dark", "KvGnomeDark", "breeze-dark", "Zephyr",
+            "/usr/share/wallpapers/Gnome/gnome-dark.jpg", "Gnome"),
+        7: ("Ubuntu-Light", "KvGnomeAlt", "breeze-dark", "breeze-light",
+            "/usr/share/wallpapers/Synapse-Legacy/ubuntu-light.jpg", "Gnome"),
+        8: ("Ubuntu-Dark", "KvGnomeDark", "breeze-dark", "Zephyr",
+            "/usr/share/wallpapers/Synapse-Legacy/ubuntu-dark.png", "Gnome"),
+        9: ("Longhorn - Slate Blue", "ExposeAirDark", "breeze-dark", "Aritim-Dark-Flat-Blur",
+            "/usr/share/wallpapers/Synapse-Legacy/longhorn-slate-blue.png", "Longhorn/Vista/7"),
+        10: ("Longhorn - Slate Light", "ExposeAir", "breeze-dark", "Blur-Glassy-Plasma-V-2",
+             "/usr/share/wallpapers/Synapse-Legacy/longhorn-slate-light.png", "Longhorn/Vista/7"),
+        11: ("WinXP-Homestead", "ExposeGreen", "Fluent", "breeze-light",
+             "/usr/share/wallpapers/Synapse-Legacy/winxp-homestead.jpg", "Longhorn/Vista/7"),
+        12: ("WinXP-Luna (Light)", "Expose", "breeze-dark", "breeze-light",
+             "/usr/share/wallpapers/Synapse-Legacy/luna-light.jpg", "Longhorn/Vista/7"),
+        13: ("WinXP-Zune (Dark)", "ExposeAirDark", "breeze-dark", "Gently",
+             "/usr/share/wallpapers/Synapse-Legacy/luna-dark.jpg", "Longhorn/Vista/7"),
     }
 
     def __init__(self):
@@ -362,9 +426,18 @@ class ThemePage(QWizardPage):
         self.group = QButtonGroup(self)
 
         self.synapse_dark_radio = QRadioButton("Synapse Dark (Breeze Dark, Klassy Synapse preset - Recommended)")
-        self.glassy_dark_radio = QRadioButton("Glassy Dark (Breeze Dark, Glassy Klassy preset)")
+        self.glassy_dark_radio = QRadioButton("Glassy Dark (Breeze Dark, Glassy macOS Klassy preset)")
         self.synapse_light_radio = QRadioButton("Synapse Light (Breeze Light, Synapse Light)")
-        self.glassy_light_radio = QRadioButton("Glassy Light (Breeze Light, WhiteSur Glass)")
+        self.glassy_light_radio = QRadioButton("Glassy Light (Breeze Light, Glassy macOS Klassy preset)")
+        self.gnome_light_radio = QRadioButton("Gnome Light (Gnome Klassy preset, Appdrawer on Meta)")
+        self.gnome_dark_radio = QRadioButton("Gnome Dark (Gnome Klassy preset, Appdrawer on Meta)")
+        self.ubuntu_light_radio = QRadioButton("Ubuntu Light (Gnome Klassy preset)")
+        self.ubuntu_dark_radio = QRadioButton("Ubuntu Dark (Gnome Klassy preset)")
+        self.longhorn_blue_radio = QRadioButton("Longhorn Slate Blue (Longhorn/Vista/7 Klassy preset)")
+        self.longhorn_light_radio = QRadioButton("Longhorn Slate Light (Longhorn/Vista/7 Klassy preset)")
+        self.winxp_homestead_radio = QRadioButton("Windows XP Homestead (Longhorn/Vista/7 Klassy preset)")
+        self.winxp_luna_radio = QRadioButton("Windows XP Luna (Longhorn/Vista/7 Klassy preset)")
+        self.winxp_zune_radio = QRadioButton("Windows XP Zune (Longhorn/Vista/7 Klassy preset)")
 
         self.synapse_dark_radio.setChecked(True)
 
@@ -372,11 +445,29 @@ class ThemePage(QWizardPage):
         self.group.addButton(self.glassy_dark_radio, 2)
         self.group.addButton(self.synapse_light_radio, 3)
         self.group.addButton(self.glassy_light_radio, 4)
+        self.group.addButton(self.gnome_light_radio, 5)
+        self.group.addButton(self.gnome_dark_radio, 6)
+        self.group.addButton(self.ubuntu_light_radio, 7)
+        self.group.addButton(self.ubuntu_dark_radio, 8)
+        self.group.addButton(self.longhorn_blue_radio, 9)
+        self.group.addButton(self.longhorn_light_radio, 10)
+        self.group.addButton(self.winxp_homestead_radio, 11)
+        self.group.addButton(self.winxp_luna_radio, 12)
+        self.group.addButton(self.winxp_zune_radio, 13)
 
         layout.addWidget(self.synapse_dark_radio)
         layout.addWidget(self.glassy_dark_radio)
         layout.addWidget(self.synapse_light_radio)
         layout.addWidget(self.glassy_light_radio)
+        layout.addWidget(self.gnome_light_radio)
+        layout.addWidget(self.gnome_dark_radio)
+        layout.addWidget(self.ubuntu_light_radio)
+        layout.addWidget(self.ubuntu_dark_radio)
+        layout.addWidget(self.longhorn_blue_radio)
+        layout.addWidget(self.longhorn_light_radio)
+        layout.addWidget(self.winxp_homestead_radio)
+        layout.addWidget(self.winxp_luna_radio)
+        layout.addWidget(self.winxp_zune_radio)
         self.setLayout(layout)
 
     def validatePage(self):
@@ -388,7 +479,8 @@ class ThemePage(QWizardPage):
         choice = self.group.checkedId()
         if choice not in self.THEMES or choice == self.applied_id:
             return
-        lnf, color, icons, plasma_theme, wallpaper = self.THEMES[choice]
+        theme = self.THEMES[choice]
+        lnf, color, icons, plasma_theme, wallpaper = theme[:5]
         steps = [
             ["plasma-apply-lookandfeel", "--apply", lnf],
             ["plasma-apply-colorscheme", color],
@@ -397,6 +489,8 @@ class ThemePage(QWizardPage):
         ]
         if os.path.exists(wallpaper):
             steps.append(["plasma-apply-wallpaperimage", wallpaper])
+        if len(theme) > 5 and theme[5]:
+            steps.append(["klassy-settings", "load-windeco-preset", theme[5]])
 
         failed = []
         for cmd in steps:
@@ -409,6 +503,9 @@ class ThemePage(QWizardPage):
             if result.returncode not in (0, 2):
                 message = (result.stderr or result.stdout).strip().splitlines()
                 failed.append(f"{os.path.basename(cmd[0])}: {message[-1] if message else result.returncode}")
+
+        if not _set_plasma_drawer_meta_shortcut(choice in (5, 6)):
+            failed.append("Plasma Appdrawer Meta shortcut: could not update the active panel settings")
 
         self.applied_id = choice
         if failed:

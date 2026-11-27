@@ -95,6 +95,9 @@ var layout = {
                             "favoritesPortedToKAstats": "true",
                             "iconSize": "128",
                             "useCustomButtonImage": "true"
+                        },
+                        "/Shortcuts": {
+                            "global": "Meta"
                         }
                     },
                     "plugin": "p-connor.plasma-drawer"

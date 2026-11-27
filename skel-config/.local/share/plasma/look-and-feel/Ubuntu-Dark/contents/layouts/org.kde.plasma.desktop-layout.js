@@ -79,12 +79,13 @@ var layout = {
                             "DialogWidth": "810"
                         },
                         "/General": {
-                            "customButtonImage": "synapse-logo",
+                            "icon": "file:///usr/share/pixmaps/synapse-logo.svg",
+                            "customButtonImage": "file:///usr/share/pixmaps/synapse-logo.svg",
                             "favoritesPortedToKAstats": "true",
                             "useCustomButtonImage": "true"
                         }
                     },
-                    "plugin": "adhe.launchpadPlasma"
+                    "plugin": "org.kde.plasma.kickerdash"
                 },
                 {
                     "config": {
