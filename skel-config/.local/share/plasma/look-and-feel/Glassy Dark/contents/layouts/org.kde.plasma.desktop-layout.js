@@ -30,8 +30,8 @@ var layout = {
                 },
                 "/General": {
                     "changedPositions": "{}",
-                    "lastResolution": "1477x923",
-                    "positions": "{\"1280x800\":[\"1\",\"11\",\"desktop:/Clark Desktop.desktop\",\"0\",\"1\",\"desktop:/Clark Desktop.lnk\",\"0\",\"2\",\"desktop:/firefox.desktop\",\"0\",\"0\"],\"1477x778\":[\"1\",\"13\",\"desktop:/Microsoft Edge.desktop\",\"0\",\"2\",\"desktop:/Clark Desktop.lnk\",\"0\",\"2\",\"desktop:/Clark Desktop.desktop\",\"0\",\"1\",\"desktop:/firefox.desktop\",\"0\",\"0\"],\"1477x923\":[\"1\",\"13\",\"desktop:/Microsoft Edge.desktop\",\"0\",\"2\",\"desktop:/Clark Desktop.lnk\",\"0\",\"2\",\"desktop:/Clark Desktop.desktop\",\"0\",\"1\",\"desktop:/firefox.desktop\",\"0\",\"0\"],\"1536x809\":[\"1\",\"14\",\"desktop:/firefox.desktop\",\"0\",\"0\",\"desktop:/Clark Desktop.desktop\",\"0\",\"2\",\"desktop:/Clark Desktop.lnk\",\"0\",\"1\"],\"1536x960\":[\"1\",\"14\",\"desktop:/Clark Desktop.desktop\",\"0\",\"1\",\"desktop:/Clark Desktop.lnk\",\"0\",\"2\",\"desktop:/firefox.desktop\",\"0\",\"0\"]}",
+                    "lastResolution": "1600x900",
+                    "positions": "{}",
                     "sortMode": "-1"
                 },
                 "/Wallpaper/org.kde.image/General": {
@@ -49,8 +49,8 @@ var layout = {
                 {
                     "config": {
                         "/": {
-                            "popupHeight": "520",
-                            "popupWidth": "655"
+                            "popupHeight": "527",
+                            "popupWidth": "673"
                         },
                         "/ConfigDialog": {
                             "DialogHeight": "630",
@@ -84,10 +84,10 @@ var layout = {
                             "DialogWidth": "810"
                         },
                         "/Debug": {
-                            "telemetryData": "{\"totalSearches\":11,\"averageLatency\":381,\"totalLatencySum\":4193,\"lastReset\":\"2026-08-26T17:50:16.408Z\",\"backend\":\"Milou/KRunner\",\"lastUpdated\":\"2026-08-27T19:01:45.502Z\"}"
+                            "telemetryData": "{}"
                         },
                         "/Placeholder": {
-                            "searchHistory": "[{\"uuid\":\"088b3763-feb9-47a0-a508-81df31ec60cd\",\"display\":\"Antigravity IDE\",\"decoration\":\"antigravity-ide\",\"category\":\"Antigravity IDE\",\"isApplication\":false,\"matchId\":\"Antigravity IDE\",\"filePath\":\"Antigravity IDE\",\"sourceType\":\"file\",\"queryText\":\"anti\",\"timestamp\":1787928660147}]"
+                            "searchHistory": "[]"
                         }
                     },
                     "plugin": "com.mcc45tr.filesearch"
@@ -119,6 +119,8 @@ var layout = {
                     "wallpaperplugin": "org.kde.image"
                 }
             },
+            "floating": true,
+            "floatingApplets": false,
             "height": 2.5555555555555554,
             "hiding": "dodgewindows",
             "lengthMode": "fit",
@@ -126,18 +128,23 @@ var layout = {
             "maximumLength": 82.05555555555556,
             "minimumLength": 82.05555555555556,
             "offset": 0,
-            "opacity": "adaptive"
+            "opacity": "translucent"
         },
         {
             "alignment": "left",
             "applets": [
                 {
                     "config": {
+                        "/": {
+                            "popupHeight": "309",
+                            "popupWidth": "240"
+                        },
                         "/General": {
-                            "icon": "/usr/share/pixmaps/synapse-logo.svg"
+                            "customButtonImage": "file:///usr/share/pixmaps/synapse-logo.svg",
+                            "useCustomButtonImage": "true"
                         }
                     },
-                    "plugin": "org.kde.plasma.kicker"
+                    "plugin": "org.51n7.kMenu"
                 },
                 {
                     "config": {
@@ -155,15 +162,15 @@ var layout = {
                 },
                 {
                     "config": {
-                        "/General": {
-                            "customButtonImage": "file:///usr/share/pixmaps/synapse-logo.svg",
-                            "useCustomButtonImage": "true"
-                        }
                     },
-                    "plugin": "org.51n7.kMenu"
+                    "plugin": "org.kde.plasma.marginsseparator"
                 },
                 {
                     "config": {
+                        "/ConfigDialog": {
+                            "DialogHeight": "630",
+                            "DialogWidth": "810"
+                        }
                     },
                     "plugin": "org.kde.plasma.appmenu"
                 },
@@ -218,14 +225,16 @@ var layout = {
                     "wallpaperplugin": "org.kde.image"
                 }
             },
-            "height": 1.8888888888888888,
+            "floating": false,
+            "floatingApplets": false,
+            "height": 2,
             "hiding": "normal",
             "lengthMode": "fill",
             "location": "top",
             "maximumLength": 82.05555555555556,
             "minimumLength": 82.05555555555556,
             "offset": 0,
-            "opacity": "adaptive"
+            "opacity": "translucent"
         }
     ],
     "serializationFormatVersion": "1"
