@@ -382,38 +382,22 @@ class UpdatePage(QWizardPage):
         QMessageBox.warning(self, "Updates", "No graphical package manager was found.")
 
 class ThemePage(QWizardPage):
-    # look-and-feel package, color scheme, icon theme, Plasma (panel) theme, wallpaper,
-    # and an optional Klassy window decoration preset.
-    # plasma-apply-lookandfeel only applies part of a package: it ignores the wallpaper and,
-    # with an unknown icon theme, keeps the old icons. Each part is applied explicitly, through
-    # the Plasma tools (they talk to the running session over D-Bus).
+    # Apply each look-and-feel package as a whole, including its defaults and desktop layout.
+    # A Klassy preset is an extra decoration choice that is not part of the package.
     THEMES = {
-        1: ("Synapse-Dark", "BreezeDark", "breeze-dark", "breeze-dark",
-            "/usr/share/backgrounds/synapse-linux-dark.png"),
-        2: ("Glassy Dark", "BreezeDark", "breeze-dark", "WhiteSur-dark",
-            "/usr/share/backgrounds/crystal-dark.jpg", "Glassy macOS"),
-        3: ("Synapse-Light", "BreezeLight", "breeze", "breeze-light",
-            "/usr/share/backgrounds/synapse-linux-light.png"),
-        4: ("Glassy Light", "BreezeLight", "klassy", "WhiteSur-alt",
-            "/usr/share/backgrounds/crystal-light.jpg", "Glassy macOS"),
-        5: ("Gnome-Light", "KvGnomeAlt", "breeze-dark", "Zephyr",
-            "/usr/share/wallpapers/Gnome/gnome-light.jpg", "Gnome"),
-        6: ("Gnome-Dark", "KvGnomeDark", "breeze-dark", "Zephyr",
-            "/usr/share/wallpapers/Gnome/gnome-dark.jpg", "Gnome"),
-        7: ("Ubuntu-Light", "KvGnomeAlt", "breeze-dark", "breeze-light",
-            "/usr/share/wallpapers/Synapse-Legacy/ubuntu-light.jpg", "Gnome"),
-        8: ("Ubuntu-Dark", "KvGnomeDark", "breeze-dark", "Zephyr",
-            "/usr/share/wallpapers/Synapse-Legacy/ubuntu-dark.png", "Gnome"),
-        9: ("Longhorn - Slate Blue", "ExposeAirDark", "breeze-dark", "Aritim-Dark-Flat-Blur",
-            "/usr/share/wallpapers/Synapse-Legacy/longhorn-slate-blue.png", "Longhorn/Vista/7"),
-        10: ("Longhorn - Slate Light", "ExposeAir", "breeze-dark", "Blur-Glassy-Plasma-V-2",
-             "/usr/share/wallpapers/Synapse-Legacy/longhorn-slate-light.png", "Longhorn/Vista/7"),
-        11: ("WinXP-Homestead", "ExposeGreen", "Fluent", "breeze-light",
-             "/usr/share/wallpapers/Synapse-Legacy/winxp-homestead.jpg", "Longhorn/Vista/7"),
-        12: ("WinXP-Luna (Light)", "Expose", "breeze-dark", "breeze-light",
-             "/usr/share/wallpapers/Synapse-Legacy/luna-light.jpg", "Longhorn/Vista/7"),
-        13: ("WinXP-Zune (Dark)", "ExposeAirDark", "breeze-dark", "Gently",
-             "/usr/share/wallpapers/Synapse-Legacy/luna-dark.jpg", "Longhorn/Vista/7"),
+        1: ("Synapse-Dark", None),
+        2: ("Glassy Dark", "Glassy macOS"),
+        3: ("Synapse-Light", None),
+        4: ("Glassy Light", "Glassy macOS"),
+        5: ("Gnome-Light", "Gnome"),
+        6: ("Gnome-Dark", "Gnome"),
+        7: ("Ubuntu-Light", "Gnome"),
+        8: ("Ubuntu-Dark", "Gnome"),
+        9: ("Longhorn - Slate Blue", "Longhorn/Vista/7"),
+        10: ("Longhorn - Slate Light", "Longhorn/Vista/7"),
+        11: ("WinXP-Homestead", "Longhorn/Vista/7"),
+        12: ("WinXP-Luna (Light)", "Longhorn/Vista/7"),
+        13: ("WinXP-Zune (Dark)", "Longhorn/Vista/7"),
     }
 
     def __init__(self):
@@ -480,17 +464,12 @@ class ThemePage(QWizardPage):
         if choice not in self.THEMES or choice == self.applied_id:
             return
         theme = self.THEMES[choice]
-        lnf, color, icons, plasma_theme, wallpaper = theme[:5]
-        steps = [
-            ["plasma-apply-lookandfeel", "--apply", lnf],
-            ["plasma-apply-colorscheme", color],
-            ["/usr/lib/plasma-changeicons", icons],
-            ["plasma-apply-desktoptheme", plasma_theme],
-        ]
-        if os.path.exists(wallpaper):
-            steps.append(["plasma-apply-wallpaperimage", wallpaper])
-        if len(theme) > 5 and theme[5]:
-            steps.append(["klassy-settings", "load-windeco-preset", theme[5]])
+        lnf, klassy_preset = theme
+        # --resetLayout includes DesktopLayout and LayoutSettings; KDE applies those through
+        # Plasma's session D-Bus interface along with the package's appearance defaults.
+        steps = [["plasma-apply-lookandfeel", "--apply", lnf, "--resetLayout"]]
+        if klassy_preset:
+            steps.append(["klassy-settings", "load-windeco-preset", klassy_preset])
 
         failed = []
         for cmd in steps:
@@ -499,8 +478,7 @@ class ThemePage(QWizardPage):
             except (OSError, subprocess.TimeoutExpired) as exc:
                 failed.append(f"{os.path.basename(cmd[0])}: {exc}")
                 continue
-            # plasma-apply-colorscheme exits with 2 when the scheme is already active.
-            if result.returncode not in (0, 2):
+            if result.returncode != 0:
                 message = (result.stderr or result.stdout).strip().splitlines()
                 failed.append(f"{os.path.basename(cmd[0])}: {message[-1] if message else result.returncode}")
 
