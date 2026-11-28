@@ -12,7 +12,7 @@ inactiveBackground=212,214,217
 
 [plasmarc][Theme]
 name=breeze
-wallpaper=/usr/share/backgrounds/synapse-linux-light.png
+wallpaper=/usr/share/wallpapers/Synapse/synapse-bright.png
 fillMode=5
 
 [kwinrc][org.kde.kdecoration2]
