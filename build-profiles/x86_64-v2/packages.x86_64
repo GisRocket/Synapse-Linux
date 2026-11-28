@@ -475,6 +475,7 @@ zram-generator
 alsa-plugins
 alsa-topology-conf
 bluez-utils
+broadcom-bt-firmware
 broadcom-wl-dkms
 grub-customizer
 inputactions-ctl

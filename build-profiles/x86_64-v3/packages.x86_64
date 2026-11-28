@@ -22,6 +22,7 @@ bluedevil
 bluez
 bluez-qt
 bluez-utils
+broadcom-bt-firmware
 broadcom-wl-dkms
 bomber
 boost-libs
