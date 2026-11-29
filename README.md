@@ -10,7 +10,10 @@
 Synapse Linux is an Arch-based desktop distribution featuring KDE Plasma, a Calamares installer, Btrfs snapshots, and an optional recovery environment. Its desktop and keyboard shortcuts are designed to feel familiar to Windows users.
 
 Site: [https://gisrocket.github.io/Synapse-Linux-site/](https://gisrocket.github.io/Synapse-Linux-site/)
-> **Note:** This repository contains the ISO build profiles and source assets. ISO images are not committed to Git. Use the SourceForge link below for published images, or build one locally using the instructions below.
+
+Ads and logos: [https://nhsms-my.sharepoint.com/:f:/g/personal/mihailtl_students_npmg_org/IgDx8AnnW0uDT7XBhPxj4IjtAR4BxUu0-sdbqKMatVZqL_c?e=G4liE3](https://nhsms-my.sharepoint.com/:f:/g/personal/mihailtl_students_npmg_org/IgDx8AnnW0uDT7XBhPxj4IjtAR4BxUu0-sdbqKMatVZqL_c?e=G4liE3)
+
+> **Note:** This repository contains only the ISO build profiles and source assets. ISO images are not committed to Git. Use the SourceForge link below for published images, or build one locally using the instructions below.
 
 ## Download
 
