@@ -1,6 +1,8 @@
 #!/bin/bash
 # Synapse Linux Multi-Architecture ISO Builder (Bind-Mount Safe & Local)
 # Usage: ./build-iso.sh [v3|v2|arm64|all] [-j N|--jobs N]
+# Build flow: validate the host, prepare repositories and build tools, stage an
+# Archiso profile, add Synapse payloads, then create and verify the ISO.
 
 set -Eeuo pipefail
 
@@ -41,8 +43,8 @@ require_commands() {
     fi
 }
 
-# Report the highest x86-64 microarchitecture level exposed by the running
-# kernel. These flags reflect what the host (including a VM) can actually use.
+# Detect the highest x86-64 ISA level exposed by the running kernel. This checks
+# what the host or VM can actually use, rather than the physical CPU model.
 detect_x86_64_isa_level() {
     local flags
     if [ "$(uname -m)" != "x86_64" ]; then
@@ -105,6 +107,8 @@ show_usage() {
     printf '       Default jobs: %s (override with --jobs or BUILD_JOBS)\n' "$BUILD_JOBS"
 }
 
+# Parse the requested target and optional parallel job count before doing any
+# privileged setup or downloads.
 while (($#)); do
     case "$1" in
         -j|--jobs)
@@ -174,6 +178,8 @@ latest_cachyos_package_url() {
     printf '%s/%s\n' "${repo_url}" "${filename}"
 }
 
+# Prepare only the repository keyrings and mirrorlists needed by the selected
+# x86 target. ARM64 uses its own profile repositories and skips this setup.
 ensure_repository_mirrorlists() {
     local target="$1"
     local need_cachyos=0
@@ -699,7 +705,7 @@ for target in targets:
     fi
 }
 
-# Функция за почистване при изход или грешка
+# Release the sudo keepalive process and unmount temporary bind mounts on exit.
 cleanup() {
     if [ -n "${SUDO_KEEPALIVE_PID:-}" ]; then
         kill "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
@@ -754,7 +760,7 @@ case "${TARGET}" in
         ;;
 esac
 
-# Подготовка на безопасен път без интервали
+# A bind mount gives tools that mishandle whitespace a safe project path.
 if [[ "$REAL_BASE_DIR" =~ [[:space:]] ]]; then
     MOUNT_POINT="$(mktemp -d "${TMPDIR:-/tmp}/synapse-build.XXXXXX")"
     echo "[INFO] The path contains spaces. Creating a bind mount at ${MOUNT_POINT}..."
@@ -863,7 +869,7 @@ setup_profile_config() {
 
     echo "[INFO] Configuring profile for: ${target}..."
 
-    # 1. Замяна на ядрата според архитекура/профила
+    # Select the kernel package that matches this architecture profile.
     case "${target}" in
         x86_64-v3)
             sed -i 's/linux /linux-cachyos /g' "${pkg_file}" 2>/dev/null || true
@@ -935,7 +941,8 @@ setup_profile_config() {
         esac
     fi
 
-    # 1.5. Локален репозиторий за допълнителни пакети от AUR
+    # Stage AUR-built packages in a temporary local repository so mkarchiso
+    # can install them through the same pacman transaction as other packages.
     if [ "${target}" = "x86_64-v3" ] || [ "${target}" = "x86_64-v2" ]; then
         local local_repo="${profile_build}/local-repo"
         mkdir -p "${local_repo}"
@@ -1095,7 +1102,7 @@ setup_profile_config() {
         fi
     fi
 
-    # 2. Подготовка на Syslinux (BIOS) файлове
+    # Prepare Syslinux BIOS boot assets for x86-64 profiles.
     if [ "${target}" != "arm64" ]; then
         mkdir -p "${profile_build}/syslinux"
         if [ -d "/usr/lib/syslinux/bios" ]; then
