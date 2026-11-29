@@ -1,6 +1,8 @@
 # Synapse Linux
 
-[![Download from SourceForge](https://img.shields.io/badge/download-SourceForge-orange?logo=sourceforge)](SOURCEFORGE_PROJECT_URL)
+[![Download Synapse-Linux](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/synapse-linux/files/latest/download)
+
+[![Download from SourceForge](https://img.shields.io/badge/download-SourceForge-orange?logo=sourceforge)](https://sourceforge.net/p/synapse-linux)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Based on Arch Linux](https://img.shields.io/badge/based%20on-Arch%20Linux-1793D1?logo=arch-linux&logoColor=white)](https://archlinux.org/)
 [![Architectures](https://img.shields.io/badge/architecture-x86__64%20%7C%20ARM64-informational)](#supported-builds)
