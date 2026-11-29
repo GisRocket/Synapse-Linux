@@ -25,7 +25,19 @@ Synapse Linux ISOs are not stored in Git (`out/` and `work/` are excluded in `.g
 
    # Optional: limit parallel build jobs
    ./build-iso.sh v2 --jobs 8
+
+   # Reuse cached AUR packages without compiling them
+   ./build-iso.sh v3 --no-compile
+
+   # Clean old versions from pacman and AUR package caches before building
+   ./build-iso.sh v3 --clean-old-packages
+
+   # Remove the project AUR cache without starting a build
+   ./build-iso.sh --clean-aur-cache
    ```
+   - `--no-compile` reuses cached AUR packages and exits with an error when a required package is not cached.
+   - `--clean-old-packages` removes older versions from the system pacman cache, ISO package cache, and cached AUR packages, keeping the newest version of each package before building.
+   - `--clean-aur-cache` removes `.cache/synapse-aur` and exits; run it by itself.
    - `build-iso.sh` checks host CPU ISA flags (`v2` requires SSE4.2; `v3` requires AVX2), sets up CachyOS/Chaotic-AUR keyrings & mirrorlists if needed, compiles/caches AUR packages (`paru`, `libpamac-aur`, `pamac-aur`), stages `[local-repo]`, and writes the bootable ISO to `out/Synapse-Linux-*.iso`.
    - When running from a Windows NTFS/9p mount (such as `/mnt/c/...` in WSL), the script automatically stages a Linux-filesystem working copy before running `mkarchiso`.
 

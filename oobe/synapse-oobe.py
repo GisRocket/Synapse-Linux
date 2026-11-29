@@ -583,10 +583,14 @@ class SynapseOOBEWizard(QWizard):
                 subprocess.run(["pkexec", "systemctl", "disable", "--now", "snapper-timeline.timer"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._cleanup_autostart()
+        # Remove the privileged wizard and its root-password page immediately.
+        # If authorization or cleanup fails, the boot-check service removes it
+        # before the graphical session on the next boot.
+        subprocess.run(["pkexec", "/usr/local/sbin/synapse-oobe-cleanup", "--complete"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         super().accept()
 
     def reject(self):
-        self._cleanup_autostart()
         super().reject()
 
 def main():

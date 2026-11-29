@@ -73,7 +73,13 @@ You can limit parallel build jobs to reduce CPU or memory use:
 ./build-iso.sh v2 --jobs 8
 ```
 
-The script configures the required package repositories, downloads and builds packages, and creates the ISO under `out/`. Build files and package caches are kept under `work/` and `.cache/`; these directories are excluded from Git. The first build may take a long time and use substantial disk space.
+Build options:
+
+- `--no-compile` reuses cached AUR packages and skips compiling them. The build stops with an error if a required AUR package is missing from the cache.
+- `--clean-old-packages` cleans the system pacman cache, ISO package cache, and cached AUR package versions before the build, keeping the newest version of each package.
+- `./build-iso.sh --clean-aur-cache` removes `.cache/synapse-aur` and exits without building an ISO.
+
+These options can be combined with a target and `--jobs`. The script configures the required package repositories, downloads and builds packages, and creates the ISO under `out/`. Build files and package caches are kept under `work/` and `.cache/`; these directories are excluded from Git. The first build may take a long time and use substantial disk space.
 
 The script can stage a working copy on a Linux filesystem when the repository is located on a Windows NTFS/WSL mount. Further build details and installation instructions are in [INSTALL.md](INSTALL.md).
 

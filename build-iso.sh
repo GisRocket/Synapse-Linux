@@ -1,6 +1,7 @@
 #!/bin/bash
 # Synapse Linux Multi-Architecture ISO Builder (Bind-Mount Safe & Local)
-# Usage: ./build-iso.sh [v3|v2|arm64|all] [-j N|--jobs N]
+# Usage: ./build-iso.sh [v3|v2|arm64|all] [-j N|--jobs N] [--no-compile] [--clean-old-packages]
+#        ./build-iso.sh --clean-aur-cache
 # Build flow: validate the host, prepare repositories and build tools, stage an
 # Archiso profile, add Synapse payloads, then create and verify the ISO.
 
@@ -14,6 +15,10 @@ SUDO_KEEPALIVE_PID=""
 BUILD_JOBS="${BUILD_JOBS:-$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}"
 TARGET="v3"
 TARGET_SET=0
+JOBS_SET=0
+NO_COMPILE=0
+CLEAN_OLD_PACKAGES=0
+CLEAN_AUR_CACHE=0
 # MOK certificate search paths can be overridden for CI and custom builds.
 MOK_KEYS_DIR="${MOK_KEYS_DIR:-${HOME}/.synapse-keys}"
 MOK_BASE_DIR="${MOK_BASE_DIR:-${REAL_BASE_DIR}}"
@@ -103,8 +108,12 @@ require_host_isa_level() {
 }
 
 show_usage() {
-    printf 'Usage: %s [v3|v2|arm64|all] [-j N|--jobs N]\n' "${0##*/}"
+    printf 'Usage: %s [v3|v2|arm64|all] [-j N|--jobs N] [options]\n' "${0##*/}"
+    printf '       %s --clean-aur-cache\n' "${0##*/}"
     printf '       Default jobs: %s (override with --jobs or BUILD_JOBS)\n' "$BUILD_JOBS"
+    printf '       --no-compile          Reuse cached AUR packages; fail if any required package is missing\n'
+    printf '       --clean-old-packages  Clean old versions from pacman and AUR package caches before building\n'
+    printf '       --clean-aur-cache     Remove the project AUR cache and exit\n'
 }
 
 # Parse the requested target and optional parallel job count before doing any
@@ -118,10 +127,24 @@ while (($#)); do
                 exit 2
             fi
             BUILD_JOBS="$2"
+            JOBS_SET=1
             shift 2
             ;;
         --jobs=*)
             BUILD_JOBS="${1#*=}"
+            JOBS_SET=1
+            shift
+            ;;
+        --no-compile)
+            NO_COMPILE=1
+            shift
+            ;;
+        --clean-old-packages)
+            CLEAN_OLD_PACKAGES=1
+            shift
+            ;;
+        --clean-aur-cache)
+            CLEAN_AUR_CACHE=1
             shift
             ;;
         -h|--help)
@@ -149,6 +172,25 @@ done
 if [[ ! "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
     echo "[ERROR] Thread count must be a positive integer: ${BUILD_JOBS}" >&2
     exit 2
+fi
+
+if ((CLEAN_AUR_CACHE)); then
+    if ((TARGET_SET || JOBS_SET || NO_COMPILE || CLEAN_OLD_PACKAGES)); then
+        echo "[ERROR] --clean-aur-cache must be used by itself." >&2
+        show_usage >&2
+        exit 2
+    fi
+    echo "[INFO] Removing project AUR cache at ${AUR_CACHE_DIR}..."
+    rm -rf -- "${AUR_CACHE_DIR}"
+    if [ "$(df -PT "${REAL_BASE_DIR}" 2>/dev/null | awk 'NR==2 {print $2}')" = "9p" ]; then
+        EXT4_STAGE="${SYNAPSE_STAGE_DIR:-/home/builder/synapse/Synapse-Linux-master}"
+        if [ -d "${EXT4_STAGE}" ] && [ "${EXT4_STAGE}" != "${REAL_BASE_DIR}" ]; then
+            echo "[INFO] Removing staged AUR cache at ${EXT4_STAGE}/.cache/synapse-aur..."
+            rm -rf -- "${EXT4_STAGE}/.cache/synapse-aur"
+        fi
+    fi
+    echo "[SUCCESS] Project AUR cache removed."
+    exit 0
 fi
 
 # makepkg refuses to run as root, and the AUR package builds below call it
@@ -416,6 +458,10 @@ build_arm64_aur_packages() {
     echo "[INFO] ARM64 packages/groups: ${#repo_available[@]} available in pacman repositories, $((${#missing[@]} - ${#uncached[@]})) available in the local binary cache, ${#uncached[@]} to build."
 
     if ((${#uncached[@]})); then
+        if ((NO_COMPILE)); then
+            echo "[ERROR] --no-compile is active, but these ARM64 packages are not cached: ${uncached[*]}" >&2
+            return 1
+        fi
         # Arch Linux ARM's official packages are signed by this key, but it is
         # not always fully trusted by a fresh Arch host keyring. Verify and locally
         # trust the published full fingerprint before pacstrap verifies packages.
@@ -839,7 +885,10 @@ if [ -z "${SYNAPSE_EXT4_STAGED:-}" ] && [ "$(df -PT "$REAL_BASE_DIR" 2>/dev/null
         kill "${SUDO_KEEPALIVE_PID}" 2>/dev/null || true
     fi
     export SYNAPSE_EXT4_STAGED=1
-    exec "${EXT4_STAGE}/build-iso.sh" "${TARGET}" -j "${BUILD_JOBS}"
+    stage_args=("${TARGET}" -j "${BUILD_JOBS}")
+    ((NO_COMPILE)) && stage_args+=(--no-compile)
+    ((CLEAN_OLD_PACKAGES)) && stage_args+=(--clean-old-packages)
+    exec "${EXT4_STAGE}/build-iso.sh" "${stage_args[@]}"
 fi
 
 OUT_DIR="${BASE_DIR}/out"
@@ -847,6 +896,22 @@ WORK_BASE="${BASE_DIR}/work"
 
 # Ensure the build output and temporary work directories exist before use.
 mkdir -p "$OUT_DIR" "$WORK_BASE"
+
+if ((CLEAN_OLD_PACKAGES)); then
+    require_commands paccache || exit 1
+    echo "[INFO] Cleaning old package versions before the build (keeping one version per package)..."
+    sudo paccache --remove --keep 1 || exit 1
+    if [ -d "${AUR_CACHE_DIR}/pacman-cache" ]; then
+        while IFS= read -r -d '' cache_dir; do
+            sudo paccache --remove --keep 1 --cachedir "${cache_dir}" || exit 1
+        done < <(find "${AUR_CACHE_DIR}/pacman-cache" -type d -print0)
+    fi
+    if [ -d "${AUR_CACHE_DIR}/packages" ]; then
+        while IFS= read -r -d '' cache_dir; do
+            paccache --remove --keep 1 --cachedir "${cache_dir}" || exit 1
+        done < <(find "${AUR_CACHE_DIR}/packages" -type d -print0)
+    fi
+fi
 
 check_space() {
     local path="$1"
@@ -991,10 +1056,12 @@ setup_profile_config() {
             # Refresh and rebuild this binary each time because KWin's C++ ABI
             # is not stable across compositor updates.
             local inputactions_src="${AUR_CACHE_DIR}/sources/inputactions-kwin"
-            if [ -d "${inputactions_src}/.git" ]; then
+            if (( ! NO_COMPILE )) && [ -d "${inputactions_src}/.git" ]; then
                 git -C "${inputactions_src}" pull --ff-only || return 1
             fi
-            rm -f "${AUR_CACHE_DIR}/packages/${target}/inputactions-kwin/"inputactions-kwin-*.pkg.tar.*
+            if (( ! NO_COMPILE )); then
+                rm -f "${AUR_CACHE_DIR}/packages/${target}/inputactions-kwin/"inputactions-kwin-*.pkg.tar.*
+            fi
             build_cached_aur_package inputactions-kwin 'inputactions-kwin-*.pkg.tar.*' "${target}" 1 || {
                 echo "[ERROR] Failed to build InputActions for KWin." >&2
                 return 1
@@ -1251,6 +1318,11 @@ build_pamac_with_aur_helper() {
         return 0
     fi
 
+    if ((NO_COMPILE)); then
+        echo "[ERROR] --no-compile is active, but cached libpamac-aur and pamac-aur packages are required for ${target_arch}." >&2
+        return 1
+    fi
+
     if ! command -v paru >/dev/null 2>&1 || ! command -v mkarchroot >/dev/null 2>&1 || \
        ! command -v makechrootpkg >/dev/null 2>&1; then
         echo "[ERROR] paru and devtools (mkarchroot, makechrootpkg) are required to build Pamac in a chroot." >&2
@@ -1313,6 +1385,15 @@ build_cached_aur_package() {
     local skip_runtime_deps="${4:-0}"
     local cache_source="${AUR_CACHE_DIR}/sources/${aur_name}"
     local cache_packages="${AUR_CACHE_DIR}/packages/${target_arch}/${aur_name}"
+
+    if ((NO_COMPILE)); then
+        if ! compgen -G "${cache_packages}/${package_glob}" >/dev/null; then
+            echo "[ERROR] --no-compile is active, but ${aur_name} is not present in the ${target_arch} package cache." >&2
+            return 1
+        fi
+        echo "[INFO] Reusing cached ${aur_name} package for ${target_arch}; compilation is disabled."
+        return 0
+    fi
 
     mkdir -p "${cache_packages}"
     if [ ! -d "${cache_source}/.git" ] || \

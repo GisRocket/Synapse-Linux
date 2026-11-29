@@ -103,6 +103,11 @@ if [ -f "$OOBE_SOURCE/synapse-oobe.py" ] && [ -f "$OOBE_SOURCE/synapse-oobe.desk
         cp "$OOBE_SOURCE/synapse-oobe.service" /etc/systemd/system/
         chmod 0644 /etc/systemd/system/synapse-oobe.service
     fi
+    if [ -f "$OOBE_SOURCE/synapse-oobe-cleanup" ] && [ -f "$OOBE_SOURCE/synapse-oobe-expire.service" ]; then
+        install -m 0755 "$OOBE_SOURCE/synapse-oobe-cleanup" /usr/local/sbin/synapse-oobe-cleanup
+        install -m 0644 "$OOBE_SOURCE/synapse-oobe-expire.service" /etc/systemd/system/synapse-oobe-expire.service
+        systemctl enable synapse-oobe-expire.service
+    fi
     touch /etc/synapse-installed
 fi
 

@@ -1,0 +1,57 @@
+#!/bin/bash
+# Remove the first-boot wizard and all of its launch points.
+set -eu
+
+STATE_DIR=/var/lib/synapse-oobe
+BOOT_COUNT_FILE="$STATE_DIR/boot-count"
+
+cleanup_oobe() {
+    systemctl disable synapse-oobe.service synapse-oobe-expire.service 2>/dev/null || true
+
+    rm -f /usr/bin/synapse-oobe \
+          /usr/local/bin/synapse-oobe \
+          /usr/share/applications/synapse-oobe.desktop \
+          /etc/systemd/system/synapse-oobe.service \
+          /etc/systemd/system/synapse-oobe-expire.service \
+          /etc/systemd/system/multi-user.target.wants/synapse-oobe-expire.service \
+          /etc/systemd/system/graphical.target.wants/synapse-oobe.service \
+          /etc/skel/.config/autostart/synapse-oobe.desktop \
+          /etc/synapse-installed
+    rm -rf /usr/share/synapse/oobe \
+           /etc/calamares/oobe \
+           /usr/local/share/synapse-installer/calamares/oobe \
+           "$STATE_DIR"
+
+    # Remove per-user launchers, including the account created by Calamares.
+    find /home /root -type f \
+        \( -path '*/.config/autostart/synapse-oobe.desktop' \
+           -o -name synapse-oobe-completed \) -delete 2>/dev/null || true
+
+    rm -f /usr/local/sbin/synapse-oobe-cleanup
+}
+
+case "${1:-}" in
+    --complete)
+        cleanup_oobe
+        ;;
+    --boot-check)
+        install -d -m 0700 "$STATE_DIR"
+        count=0
+        if [ -r "$BOOT_COUNT_FILE" ]; then
+            read -r count < "$BOOT_COUNT_FILE" || count=0
+        fi
+        case "$count" in
+            ''|*[!0-9]*) count=0 ;;
+        esac
+        count=$((count + 1))
+        printf '%s\n' "$count" > "$BOOT_COUNT_FILE"
+        chmod 0600 "$BOOT_COUNT_FILE"
+        if [ "$count" -ge 2 ]; then
+            cleanup_oobe
+        fi
+        ;;
+    *)
+        echo "Usage: $0 --complete | --boot-check" >&2
+        exit 2
+        ;;
+esac
