@@ -13,6 +13,8 @@ Site: [https://gisrocket.github.io/Synapse-Linux-site/](https://gisrocket.github
 
 Ads and logos: [https://nhsms-my.sharepoint.com/:f:/g/personal/mihailtl_students_npmg_org/IgDx8AnnW0uDT7XBhPxj4IjtAR4BxUu0-sdbqKMatVZqL_c?e=G4liE3](https://nhsms-my.sharepoint.com/:f:/g/personal/mihailtl_students_npmg_org/IgDx8AnnW0uDT7XBhPxj4IjtAR4BxUu0-sdbqKMatVZqL_c?e=G4liE3)
 
+Experimental Arch repository for pacman for kpatch auto building patches and other tweaks: [https://github.com/GisRocket/SUR](https://github.com/GisRocket/SUR)
+
 > **Note:** This repository contains only the ISO build profiles and source assets. ISO images are not committed to Git. Use the SourceForge link below for published images, or build one locally using the instructions below.
 
 ## Download
